@@ -5,7 +5,7 @@ individuais dos policiais e controlar os cursos e instruções ministrados pela 
 
 A especificação completa está em [`docs/ESPECIFICACAO.md`](docs/ESPECIFICACAO.md).
 
-## O que já funciona (fases 0 e 1)
+## O que já funciona (fases 0, 1 e 2)
 
 - Login por matrícula com primeiro acesso, senha e pedido de redefinição
 - Layout responsivo (menu lateral no desktop, barra inferior no celular), tema claro/escuro
@@ -13,7 +13,10 @@ A especificação completa está em [`docs/ESPECIFICACAO.md`](docs/ESPECIFICACAO
 - Gestão de usuários (somente admin)
 - Fichas dos policiais: lista com busca e filtros, cadastro/edição com foto, ficha com abas,
   arquivar/restaurar e excluir
-- Painel e página inicial de Cursos
+- Cursos e instruções: catálogo, turmas, inscrição em lote, lançamento rápido de status, frequência,
+  nota e certificado, conclusão da turma e validade (reciclagem) de cada capacitação
+- Cursos da CIPE na ficha do policial, filtro por curso concluído e alerta de reciclagem vencida
+- Painel com atalhos
 
 ## Como rodar
 

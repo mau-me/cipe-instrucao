@@ -13,7 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { FieldSelect } from '@/components/app/FieldSelect'
 import { PageHeader } from '@/components/app/PageHeader'
 import { FotoPolicial } from './FotoPolicial'
-import { ArquivadoBadge, SituacaoBadge, TafBadge } from './StatusBadges'
+import { ArquivadoBadge, ReciclagemBadge, SituacaoBadge, TafBadge } from './StatusBadges'
 import { listPoliciaisAction, type PolicialListItem, type PoliciaisFiltros } from '@/actions/policial-actions'
 import { SITUACAO_OPTIONS, type Situacao } from '@/lib/domain'
 import type { TafStatus } from '@/lib/taf'
@@ -24,18 +24,25 @@ const TAF_FILTRO_OPTIONS = [
   { value: 'sem_registro', label: 'Sem TAF' },
 ] as const
 
-export function PoliciaisListClient({ pelotoes }: { pelotoes: string[] }) {
+interface PoliciaisListClientProps {
+  pelotoes: string[]
+  cursos: { value: string; label: string }[]
+  cursoInicial: string
+}
+
+export function PoliciaisListClient({ pelotoes, cursos, cursoInicial }: PoliciaisListClientProps) {
   const [q, setQ] = useState('')
   const [situacao, setSituacao] = useState<Situacao | ''>('')
   const [taf, setTaf] = useState<TafStatus | ''>('')
   const [pelotao, setPelotao] = useState('')
+  const [cursoId, setCursoId] = useState(cursoInicial)
   const [arquivados, setArquivados] = useState(false)
   const [policiais, setPoliciais] = useState<PolicialListItem[]>([])
   const [loaded, setLoaded] = useState(false)
   const [pending, startTransition] = useTransition()
 
   useEffect(() => {
-    const filtros: PoliciaisFiltros = { q, situacao, taf, pelotao, arquivados }
+    const filtros: PoliciaisFiltros = { q, situacao, taf, pelotao, cursoId, arquivados }
     const timer = setTimeout(() => {
       startTransition(async () => {
         const res = await listPoliciaisAction(filtros)
@@ -48,9 +55,9 @@ export function PoliciaisListClient({ pelotoes }: { pelotoes: string[] }) {
       })
     }, q ? 300 : 0)
     return () => clearTimeout(timer)
-  }, [q, situacao, taf, pelotao, arquivados])
+  }, [q, situacao, taf, pelotao, cursoId, arquivados])
 
-  const temFiltro = !!(q || situacao || taf || pelotao || arquivados)
+  const temFiltro = !!(q || situacao || taf || pelotao || cursoId || arquivados)
 
   return (
     <div className="mx-auto max-w-5xl space-y-5 py-2">
@@ -77,7 +84,7 @@ export function PoliciaisListClient({ pelotoes }: { pelotoes: string[] }) {
               aria-label="Buscar policial"
             />
           </div>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-1.5">
               <Label htmlFor="filtro-situacao">Situação</Label>
               <FieldSelect
@@ -112,6 +119,16 @@ export function PoliciaisListClient({ pelotoes }: { pelotoes: string[] }) {
                   <option key={item} value={item} />
                 ))}
               </datalist>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="filtro-curso">Curso concluído</Label>
+              <FieldSelect
+                id="filtro-curso"
+                value={cursoId}
+                onValueChange={setCursoId}
+                options={cursos}
+                emptyLabel="Qualquer"
+              />
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -170,6 +187,7 @@ export function PoliciaisListClient({ pelotoes }: { pelotoes: string[] }) {
                     <div className="flex flex-wrap gap-1.5">
                       <SituacaoBadge situacao={policial.situacao} />
                       <TafBadge status={policial.taf} />
+                      <ReciclagemBadge total={policial.reciclagensVencidas} />
                       {policial.arquivado && <ArquivadoBadge />}
                     </div>
                   </div>
@@ -187,7 +205,7 @@ export function PoliciaisListClient({ pelotoes }: { pelotoes: string[] }) {
                   <TableHead>Matrícula</TableHead>
                   <TableHead>Pelotão</TableHead>
                   <TableHead>Situação</TableHead>
-                  <TableHead>Avaliação física</TableHead>
+                  <TableHead>Alertas</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -215,7 +233,10 @@ export function PoliciaisListClient({ pelotoes }: { pelotoes: string[] }) {
                       </div>
                     </TableCell>
                     <TableCell>
-                      <TafBadge status={policial.taf} />
+                      <div className="flex flex-wrap gap-1.5">
+                        <TafBadge status={policial.taf} />
+                        <ReciclagemBadge total={policial.reciclagensVencidas} />
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}

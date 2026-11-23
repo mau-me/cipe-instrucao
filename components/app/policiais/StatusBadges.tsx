@@ -19,3 +19,8 @@ export function TafBadge({ status }: { status: TafStatus }) {
 export function ArquivadoBadge() {
   return <Badge variant="outline">Arquivada</Badge>
 }
+
+export function ReciclagemBadge({ total }: { total: number }) {
+  if (total === 0) return null
+  return <Badge variant="warning">{total === 1 ? 'Reciclagem vencida' : `${total} reciclagens vencidas`}</Badge>
+}

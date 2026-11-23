@@ -1,7 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { ObjectId, type Filter } from 'mongodb'
+import { ObjectId, type Db, type Filter } from 'mongodb'
 import { connectToDatabase } from '@/lib/mongodb'
 import { requireActiveUser } from '@/lib/auth'
 import { policialSchema } from '@/lib/validation'
@@ -9,6 +9,7 @@ import { logAudit } from '@/lib/audit'
 import { getTafConfig } from '@/lib/config'
 import { tafStatus, type TafStatus } from '@/lib/taf'
 import { escapeRegExp } from '@/lib/utils'
+import { toPlain, isDuplicateKey } from '@/lib/serialize'
 import { uploadFoto, deleteArquivo } from '@/lib/gridfs'
 import type { PolicialDoc, Situacao } from '@/lib/domain'
 
@@ -20,6 +21,7 @@ export type PoliciaisFiltros = {
   situacao?: Situacao | ''
   pelotao?: string
   taf?: TafStatus | ''
+  cursoId?: string
   arquivados?: boolean
 }
 
@@ -34,6 +36,7 @@ export type PolicialListItem = {
   fotoId?: string
   arquivado: boolean
   taf: TafStatus
+  reciclagensVencidas: number
 }
 
 export type PolicialPlain = Omit<
@@ -44,10 +47,6 @@ export type PolicialPlain = Omit<
   fotoId?: string
   ultimaAvaliacaoFisica?: { avaliacaoId: string; data: string; resultado: string }
   cursosExternos: (Omit<PolicialDoc['cursosExternos'][number], 'conclusao'> & { conclusao?: string })[]
-}
-
-function toPlain<T>(value: unknown): T {
-  return JSON.parse(JSON.stringify(value)) as T
 }
 
 function parseDados(formData: FormData) {
@@ -85,8 +84,24 @@ async function salvarFoto(file: File, policialId: ObjectId, matricula: string, b
   })
 }
 
-function isDuplicateKey(error: unknown) {
-  return typeof error === 'object' && error !== null && (error as { code?: number }).code === 11000
+async function reciclagensVencidasPorPolicial(db: Db, ids: ObjectId[]) {
+  if (ids.length === 0) return new Map<string, number>()
+  const rows = await db
+    .collection('participacoes')
+    .aggregate<{ _id: ObjectId; total: number }>([
+      { $match: { policialId: { $in: ids }, status: 'concluido' } },
+      {
+        $group: {
+          _id: { policialId: '$policialId', cursoId: '$cursoId' },
+          validoAte: { $max: '$validoAte' },
+          semValidade: { $max: { $eq: [{ $ifNull: ['$validoAte', null] }, null] } },
+        },
+      },
+      { $match: { semValidade: false, validoAte: { $lt: new Date() } } },
+      { $group: { _id: '$_id.policialId', total: { $sum: 1 } } },
+    ])
+    .toArray()
+  return new Map(rows.map((row) => [row._id.toString(), row.total]))
 }
 
 export async function listPoliciaisAction(filtros: PoliciaisFiltros = {}) {
@@ -107,6 +122,12 @@ export async function listPoliciaisAction(filtros: PoliciaisFiltros = {}) {
       })
     }
     if (filtros.situacao) conditions.push({ situacao: filtros.situacao })
+    if (filtros.cursoId && ObjectId.isValid(filtros.cursoId)) {
+      const concluintes = await db
+        .collection('participacoes')
+        .distinct('policialId', { cursoId: new ObjectId(filtros.cursoId), status: 'concluido' })
+      conditions.push({ _id: { $in: concluintes as ObjectId[] } })
+    }
     if (filtros.pelotao?.trim()) {
       conditions.push({ pelotao: { $regex: `^${escapeRegExp(filtros.pelotao.trim())}$`, $options: 'i' } })
     }
@@ -133,6 +154,8 @@ export async function listPoliciaisAction(filtros: PoliciaisFiltros = {}) {
       .limit(1000)
       .toArray()
 
+    const vencidas = await reciclagensVencidasPorPolicial(db, docs.map((doc) => doc._id))
+
     const policiais: PolicialListItem[] = docs
       .map((doc) => ({
         _id: doc._id.toString(),
@@ -145,6 +168,7 @@ export async function listPoliciaisAction(filtros: PoliciaisFiltros = {}) {
         fotoId: doc.fotoId?.toString(),
         arquivado: !!doc.arquivado,
         taf: tafStatus(doc.ultimaAvaliacaoFisica, config.validadeMeses),
+        reciclagensVencidas: vencidas.get(doc._id.toString()) ?? 0,
       }))
       .filter((item) => !filtros.taf || item.taf === filtros.taf)
 

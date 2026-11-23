@@ -64,8 +64,13 @@ referência para qualquer funcionalidade nova.
 - App e docs em **pt-BR**. Código **sem comentários**.
 - Tipos e opções do domínio em `lib/domain.ts`; esquemas Zod em `lib/validation.ts`; datas de
   formulário (`yyyy-mm-dd`) viram `Date` às 12:00 UTC (evita trocar o dia no fuso da Bahia).
-- Componentes por domínio em `components/app/<dominio>/` (ex.: `policiais/`). Selects com rótulo:
-  `FieldSelect` (o `Select` do Base UI só mostra o rótulo com `items`).
+- Componentes por domínio em `components/app/<dominio>/` (`policiais/`, `cursos/`). Selects com rótulo:
+  `FieldSelect` (o `Select` do Base UI só mostra o rótulo com `items`). Campos e seções de formulário:
+  `FormField`/`FormSection` (`components/app/FormField.tsx`).
+- Server Actions recebem o payload do formulário como `unknown` e validam com Zod no servidor; o
+  cliente valida com o mesmo esquema antes, para mostrar erro por campo. Helpers em `lib/serialize.ts`.
+- Validade de capacitação: `lib/validade.ts` (`validoAte = dataConclusao + reciclagemMeses`, "vencendo"
+  abaixo de 60 dias). Mudar `reciclagemMeses` de um curso recalcula as participações concluídas.
 - Toda mutação: sessão → Zod → grava (`createdBy/updatedBy`) → `audit_logs` → `revalidatePath`.
 - Ao criar ou alterar funcionalidade, atualizar `docs/ESPECIFICACAO.md` (status e fases).
 - Imagens com `<img>` (`images.unoptimized: true`).

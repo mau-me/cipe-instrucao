@@ -87,6 +87,9 @@ function valuesOf<T extends string>(options: readonly { value: T }[]) {
 export const SITUACAO_VALUES = valuesOf(SITUACAO_OPTIONS)
 export const ESCOLARIDADE_VALUES = valuesOf(ESCOLARIDADE_OPTIONS)
 export const AREA_VALUES = valuesOf(AREA_OPTIONS)
+export const TIPO_CAPACITACAO_VALUES = valuesOf(TIPO_CAPACITACAO_OPTIONS)
+export const STATUS_TURMA_VALUES = valuesOf(STATUS_TURMA_OPTIONS)
+export const STATUS_PARTICIPACAO_VALUES = valuesOf(STATUS_PARTICIPACAO_OPTIONS)
 export const TIPO_SANGUINEO_VALUES = [...TIPO_SANGUINEO_OPTIONS] as [TipoSanguineo, ...TipoSanguineo[]]
 
 export interface Auditoria {

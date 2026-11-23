@@ -1,15 +1,15 @@
 'use client'
 
-import { useEffect, useRef, useState, useTransition, type ReactNode } from 'react'
+import { useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Camera, Loader2, Plus, Save, Trash2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { FieldSelect } from '@/components/app/FieldSelect'
+import { FormField, FormSection } from '@/components/app/FormField'
 import { ChipToggleGroup } from '@/components/app/ChipToggleGroup'
 import { TagInput } from '@/components/app/TagInput'
 import { FotoPolicial } from './FotoPolicial'
@@ -23,7 +23,7 @@ import {
   TIPO_SANGUINEO_OPTIONS,
   type Area,
 } from '@/lib/domain'
-import { compressImage, cn } from '@/lib/utils'
+import { compressImage } from '@/lib/utils'
 import { formatCpf } from '@/lib/cpf'
 import { toDateInput } from '@/lib/format'
 
@@ -140,48 +140,6 @@ function toPayload(state: FormState) {
       cargaHoraria: curso.cargaHoraria ? Number(curso.cargaHoraria) : '',
     })),
   }
-}
-
-function Field({
-  label,
-  htmlFor,
-  error,
-  hint,
-  className,
-  children,
-}: {
-  label: string
-  htmlFor: string
-  error?: string
-  hint?: string
-  className?: string
-  children: ReactNode
-}) {
-  return (
-    <div className={cn('space-y-1.5', className)}>
-      <Label htmlFor={htmlFor}>{label}</Label>
-      {children}
-      {error ? (
-        <p className="text-sm text-destructive" role="alert">
-          {error}
-        </p>
-      ) : hint ? (
-        <p className="text-xs text-muted-foreground">{hint}</p>
-      ) : null}
-    </div>
-  )
-}
-
-function Section({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
-        {description && <CardDescription>{description}</CardDescription>}
-      </CardHeader>
-      <CardContent className="grid gap-4 sm:grid-cols-2">{children}</CardContent>
-    </Card>
-  )
 }
 
 interface PolicialFormProps {
@@ -327,8 +285,8 @@ export function PolicialForm({ policial, sugestoes }: PolicialFormProps) {
         </CardContent>
       </Card>
 
-      <Section title="Identificação">
-        <Field label="Matrícula" htmlFor="matricula" error={err('matricula')}>
+      <FormSection title="Identificação">
+        <FormField label="Matrícula" htmlFor="matricula" error={err('matricula')}>
           <Input
             id="matricula"
             value={form.matricula}
@@ -336,8 +294,8 @@ export function PolicialForm({ policial, sugestoes }: PolicialFormProps) {
             autoComplete="off"
             inputMode="numeric"
           />
-        </Field>
-        <Field label="Patente" htmlFor="patente" error={err('patente')}>
+        </FormField>
+        <FormField label="Patente" htmlFor="patente" error={err('patente')}>
           <FieldSelect
             id="patente"
             value={form.patente}
@@ -345,16 +303,16 @@ export function PolicialForm({ policial, sugestoes }: PolicialFormProps) {
             options={PATENTE_ITEMS}
             emptyLabel="Selecione"
           />
-        </Field>
-        <Field label="Nome completo" htmlFor="nomeCompleto" error={err('nomeCompleto')} className="sm:col-span-2">
+        </FormField>
+        <FormField label="Nome completo" htmlFor="nomeCompleto" error={err('nomeCompleto')} className="sm:col-span-2">
           <Input
             id="nomeCompleto"
             value={form.nomeCompleto}
             onChange={(event) => set('nomeCompleto', event.target.value)}
             autoComplete="off"
           />
-        </Field>
-        <Field label="Nome de guerra" htmlFor="nomeGuerra" error={err('nomeGuerra')}>
+        </FormField>
+        <FormField label="Nome de guerra" htmlFor="nomeGuerra" error={err('nomeGuerra')}>
           <Input
             id="nomeGuerra"
             value={form.nomeGuerra}
@@ -362,8 +320,8 @@ export function PolicialForm({ policial, sugestoes }: PolicialFormProps) {
             autoComplete="off"
             className="uppercase"
           />
-        </Field>
-        <Field label="CPF" htmlFor="cpf" error={err('cpf')} hint="Opcional">
+        </FormField>
+        <FormField label="CPF" htmlFor="cpf" error={err('cpf')} hint="Opcional">
           <Input
             id="cpf"
             value={form.cpf}
@@ -372,16 +330,16 @@ export function PolicialForm({ policial, sugestoes }: PolicialFormProps) {
             inputMode="numeric"
             autoComplete="off"
           />
-        </Field>
-        <Field label="Data de nascimento" htmlFor="dataNascimento" error={err('dataNascimento')}>
+        </FormField>
+        <FormField label="Data de nascimento" htmlFor="dataNascimento" error={err('dataNascimento')}>
           <Input
             id="dataNascimento"
             type="date"
             value={form.dataNascimento}
             onChange={(event) => set('dataNascimento', event.target.value)}
           />
-        </Field>
-        <Field label="Sexo" htmlFor="sexo">
+        </FormField>
+        <FormField label="Sexo" htmlFor="sexo">
           <FieldSelect
             id="sexo"
             value={form.sexo}
@@ -389,8 +347,8 @@ export function PolicialForm({ policial, sugestoes }: PolicialFormProps) {
             options={SEXO_OPTIONS}
             emptyLabel="Não informado"
           />
-        </Field>
-        <Field label="Tipo sanguíneo" htmlFor="tipoSanguineo">
+        </FormField>
+        <FormField label="Tipo sanguíneo" htmlFor="tipoSanguineo">
           <FieldSelect
             id="tipoSanguineo"
             value={form.tipoSanguineo}
@@ -398,19 +356,19 @@ export function PolicialForm({ policial, sugestoes }: PolicialFormProps) {
             options={TIPO_SANGUINEO_ITEMS}
             emptyLabel="Não informado"
           />
-        </Field>
-      </Section>
+        </FormField>
+      </FormSection>
 
-      <Section title="Situação funcional">
-        <Field label="Situação" htmlFor="situacao" error={err('situacao')}>
+      <FormSection title="Situação funcional">
+        <FormField label="Situação" htmlFor="situacao" error={err('situacao')}>
           <FieldSelect
             id="situacao"
             value={form.situacao}
             onValueChange={(value) => set('situacao', value)}
             options={SITUACAO_OPTIONS}
           />
-        </Field>
-        <Field label="Pelotão / equipe" htmlFor="pelotao">
+        </FormField>
+        <FormField label="Pelotão / equipe" htmlFor="pelotao">
           <Input
             id="pelotao"
             list="pelotao-sugestoes"
@@ -423,8 +381,8 @@ export function PolicialForm({ policial, sugestoes }: PolicialFormProps) {
               <option key={item} value={item} />
             ))}
           </datalist>
-        </Field>
-        <Field label="Função" htmlFor="funcao">
+        </FormField>
+        <FormField label="Função" htmlFor="funcao">
           <Input
             id="funcao"
             list="funcao-sugestoes"
@@ -437,27 +395,27 @@ export function PolicialForm({ policial, sugestoes }: PolicialFormProps) {
               <option key={item} value={item} />
             ))}
           </datalist>
-        </Field>
-        <Field label="Inclusão na PMBA" htmlFor="dataInclusaoPmba" error={err('dataInclusaoPmba')}>
+        </FormField>
+        <FormField label="Inclusão na PMBA" htmlFor="dataInclusaoPmba" error={err('dataInclusaoPmba')}>
           <Input
             id="dataInclusaoPmba"
             type="date"
             value={form.dataInclusaoPmba}
             onChange={(event) => set('dataInclusaoPmba', event.target.value)}
           />
-        </Field>
-        <Field label="Apresentação na CIPE" htmlFor="dataApresentacaoCipe" error={err('dataApresentacaoCipe')}>
+        </FormField>
+        <FormField label="Apresentação na CIPE" htmlFor="dataApresentacaoCipe" error={err('dataApresentacaoCipe')}>
           <Input
             id="dataApresentacaoCipe"
             type="date"
             value={form.dataApresentacaoCipe}
             onChange={(event) => set('dataApresentacaoCipe', event.target.value)}
           />
-        </Field>
-      </Section>
+        </FormField>
+      </FormSection>
 
-      <Section title="Contato">
-        <Field label="Telefone" htmlFor="telefone" error={err('contato.telefone')}>
+      <FormSection title="Contato">
+        <FormField label="Telefone" htmlFor="telefone" error={err('contato.telefone')}>
           <Input
             id="telefone"
             type="tel"
@@ -465,8 +423,8 @@ export function PolicialForm({ policial, sugestoes }: PolicialFormProps) {
             onChange={(event) => setNested('contato', 'telefone', event.target.value)}
             autoComplete="off"
           />
-        </Field>
-        <Field label="Email" htmlFor="email" error={err('contato.email')}>
+        </FormField>
+        <FormField label="Email" htmlFor="email" error={err('contato.email')}>
           <Input
             id="email"
             type="email"
@@ -474,50 +432,50 @@ export function PolicialForm({ policial, sugestoes }: PolicialFormProps) {
             onChange={(event) => setNested('contato', 'email', event.target.value)}
             autoComplete="off"
           />
-        </Field>
-        <Field label="Cidade" htmlFor="cidade">
+        </FormField>
+        <FormField label="Cidade" htmlFor="cidade">
           <Input
             id="cidade"
             value={form.contato.cidade}
             onChange={(event) => setNested('contato', 'cidade', event.target.value)}
           />
-        </Field>
-        <Field label="Bairro" htmlFor="bairro">
+        </FormField>
+        <FormField label="Bairro" htmlFor="bairro">
           <Input
             id="bairro"
             value={form.contato.bairro}
             onChange={(event) => setNested('contato', 'bairro', event.target.value)}
           />
-        </Field>
-      </Section>
+        </FormField>
+      </FormSection>
 
-      <Section title="Contato de emergência">
-        <Field label="Nome" htmlFor="emergenciaNome">
+      <FormSection title="Contato de emergência">
+        <FormField label="Nome" htmlFor="emergenciaNome">
           <Input
             id="emergenciaNome"
             value={form.contatoEmergencia.nome}
             onChange={(event) => setNested('contatoEmergencia', 'nome', event.target.value)}
           />
-        </Field>
-        <Field label="Parentesco" htmlFor="emergenciaParentesco">
+        </FormField>
+        <FormField label="Parentesco" htmlFor="emergenciaParentesco">
           <Input
             id="emergenciaParentesco"
             value={form.contatoEmergencia.parentesco}
             onChange={(event) => setNested('contatoEmergencia', 'parentesco', event.target.value)}
           />
-        </Field>
-        <Field label="Telefone" htmlFor="emergenciaTelefone">
+        </FormField>
+        <FormField label="Telefone" htmlFor="emergenciaTelefone">
           <Input
             id="emergenciaTelefone"
             type="tel"
             value={form.contatoEmergencia.telefone}
             onChange={(event) => setNested('contatoEmergencia', 'telefone', event.target.value)}
           />
-        </Field>
-      </Section>
+        </FormField>
+      </FormSection>
 
-      <Section title="Formação">
-        <Field label="Escolaridade" htmlFor="escolaridade">
+      <FormSection title="Formação">
+        <FormField label="Escolaridade" htmlFor="escolaridade">
           <FieldSelect
             id="escolaridade"
             value={form.formacao.escolaridade}
@@ -525,56 +483,56 @@ export function PolicialForm({ policial, sugestoes }: PolicialFormProps) {
             options={ESCOLARIDADE_OPTIONS}
             emptyLabel="Não informada"
           />
-        </Field>
-        <Field label="Curso superior" htmlFor="cursoSuperior">
+        </FormField>
+        <FormField label="Curso superior" htmlFor="cursoSuperior">
           <Input
             id="cursoSuperior"
             value={form.formacao.cursoSuperior}
             onChange={(event) => setNested('formacao', 'cursoSuperior', event.target.value)}
           />
-        </Field>
-      </Section>
+        </FormField>
+      </FormSection>
 
-      <Section title="Saúde" description="Dado sensível: preencha apenas o necessário para a instrução.">
-        <Field label="Operadora do plano" htmlFor="planoOperadora">
+      <FormSection title="Saúde" description="Dado sensível: preencha apenas o necessário para a instrução.">
+        <FormField label="Operadora do plano" htmlFor="planoOperadora">
           <Input
             id="planoOperadora"
             value={form.saude.planoOperadora}
             onChange={(event) => setNested('saude', 'planoOperadora', event.target.value)}
           />
-        </Field>
-        <Field label="Plano" htmlFor="planoNome">
+        </FormField>
+        <FormField label="Plano" htmlFor="planoNome">
           <Input
             id="planoNome"
             value={form.saude.planoNome}
             onChange={(event) => setNested('saude', 'planoNome', event.target.value)}
           />
-        </Field>
-        <Field label="Número da carteirinha" htmlFor="planoCarteira">
+        </FormField>
+        <FormField label="Número da carteirinha" htmlFor="planoCarteira">
           <Input
             id="planoCarteira"
             value={form.saude.planoCarteira}
             onChange={(event) => setNested('saude', 'planoCarteira', event.target.value)}
             autoComplete="off"
           />
-        </Field>
-        <Field label="Validade do plano" htmlFor="planoValidade" error={err('saude.planoValidade')}>
+        </FormField>
+        <FormField label="Validade do plano" htmlFor="planoValidade" error={err('saude.planoValidade')}>
           <Input
             id="planoValidade"
             type="date"
             value={form.saude.planoValidade}
             onChange={(event) => setNested('saude', 'planoValidade', event.target.value)}
           />
-        </Field>
-        <Field label="Alergias" htmlFor="alergias" className="sm:col-span-2" error={err('saude.alergias')}>
+        </FormField>
+        <FormField label="Alergias" htmlFor="alergias" className="sm:col-span-2" error={err('saude.alergias')}>
           <Textarea
             id="alergias"
             rows={2}
             value={form.saude.alergias}
             onChange={(event) => setNested('saude', 'alergias', event.target.value)}
           />
-        </Field>
-        <Field
+        </FormField>
+        <FormField
           label="Restrições para atividades"
           htmlFor="restricoes"
           className="sm:col-span-2"
@@ -586,27 +544,27 @@ export function PolicialForm({ policial, sugestoes }: PolicialFormProps) {
             value={form.saude.restricoes}
             onChange={(event) => setNested('saude', 'restricoes', event.target.value)}
           />
-        </Field>
-      </Section>
+        </FormField>
+      </FormSection>
 
-      <Section title="Habilitações">
-        <Field label="Categoria da CNH" htmlFor="cnhCategoria" error={err('habilitacoes.cnhCategoria')}>
+      <FormSection title="Habilitações">
+        <FormField label="Categoria da CNH" htmlFor="cnhCategoria" error={err('habilitacoes.cnhCategoria')}>
           <Input
             id="cnhCategoria"
             value={form.habilitacoes.cnhCategoria}
             onChange={(event) => setNested('habilitacoes', 'cnhCategoria', event.target.value.toUpperCase())}
             maxLength={5}
           />
-        </Field>
-        <Field label="Validade da CNH" htmlFor="cnhValidade" error={err('habilitacoes.cnhValidade')}>
+        </FormField>
+        <FormField label="Validade da CNH" htmlFor="cnhValidade" error={err('habilitacoes.cnhValidade')}>
           <Input
             id="cnhValidade"
             type="date"
             value={form.habilitacoes.cnhValidade}
             onChange={(event) => setNested('habilitacoes', 'cnhValidade', event.target.value)}
           />
-        </Field>
-        <Field
+        </FormField>
+        <FormField
           label="Armamentos habilitados"
           htmlFor="armamentos"
           className="sm:col-span-2"
@@ -619,8 +577,8 @@ export function PolicialForm({ policial, sugestoes }: PolicialFormProps) {
             suggestions={sugestoes.armamentos}
             placeholder="Adicionar armamento"
           />
-        </Field>
-      </Section>
+        </FormField>
+      </FormSection>
 
       <Card>
         <CardHeader>
@@ -656,7 +614,7 @@ export function PolicialForm({ policial, sugestoes }: PolicialFormProps) {
         <CardContent className="space-y-3">
           {form.cursosExternos.map((curso, index) => (
             <div key={curso.id} className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2">
-              <Field
+              <FormField
                 label="Curso"
                 htmlFor={`curso-${curso.id}-nome`}
                 error={err(`cursosExternos.${index}.nome`)}
@@ -667,8 +625,8 @@ export function PolicialForm({ policial, sugestoes }: PolicialFormProps) {
                   value={curso.nome}
                   onChange={(event) => updateCurso(curso.id, 'nome', event.target.value)}
                 />
-              </Field>
-              <Field
+              </FormField>
+              <FormField
                 label="Instituição"
                 htmlFor={`curso-${curso.id}-instituicao`}
                 error={err(`cursosExternos.${index}.instituicao`)}
@@ -679,8 +637,8 @@ export function PolicialForm({ policial, sugestoes }: PolicialFormProps) {
                   value={curso.instituicao}
                   onChange={(event) => updateCurso(curso.id, 'instituicao', event.target.value)}
                 />
-              </Field>
-              <Field
+              </FormField>
+              <FormField
                 label="Carga horária (h)"
                 htmlFor={`curso-${curso.id}-ch`}
                 error={err(`cursosExternos.${index}.cargaHoraria`)}
@@ -693,22 +651,22 @@ export function PolicialForm({ policial, sugestoes }: PolicialFormProps) {
                   value={curso.cargaHoraria}
                   onChange={(event) => updateCurso(curso.id, 'cargaHoraria', event.target.value)}
                 />
-              </Field>
-              <Field label="Conclusão" htmlFor={`curso-${curso.id}-conclusao`}>
+              </FormField>
+              <FormField label="Conclusão" htmlFor={`curso-${curso.id}-conclusao`}>
                 <Input
                   id={`curso-${curso.id}-conclusao`}
                   type="date"
                   value={curso.conclusao}
                   onChange={(event) => updateCurso(curso.id, 'conclusao', event.target.value)}
                 />
-              </Field>
-              <Field label="Nº do certificado" htmlFor={`curso-${curso.id}-certificado`}>
+              </FormField>
+              <FormField label="Nº do certificado" htmlFor={`curso-${curso.id}-certificado`}>
                 <Input
                   id={`curso-${curso.id}-certificado`}
                   value={curso.certificadoNumero}
                   onChange={(event) => updateCurso(curso.id, 'certificadoNumero', event.target.value)}
                 />
-              </Field>
+              </FormField>
               <div className="flex items-end">
                 <Button
                   type="button"

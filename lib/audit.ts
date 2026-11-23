@@ -13,3 +13,18 @@ export async function logAudit(
 ) {
   await db.collection('audit_logs').insertOne({ ...entry, at: new Date() })
 }
+
+export async function logAuditMany(
+  db: Db,
+  entries: {
+    by: string
+    action: AuditLogDoc['action']
+    entity: AuditLogDoc['entity']
+    entityId: ObjectId
+    fields?: string[]
+  }[]
+) {
+  if (entries.length === 0) return
+  const at = new Date()
+  await db.collection('audit_logs').insertMany(entries.map((entry) => ({ ...entry, at })))
+}

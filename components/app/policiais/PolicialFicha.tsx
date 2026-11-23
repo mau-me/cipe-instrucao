@@ -6,7 +6,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { FotoPolicial } from './FotoPolicial'
 import { ArquivadoBadge, SituacaoBadge, TafBadge } from './StatusBadges'
 import { PolicialAcoes } from './PolicialAcoes'
+import { StatusParticipacaoBadge, ValidadeBadge } from '@/components/app/cursos/CursoBadges'
 import type { PolicialPlain } from '@/actions/policial-actions'
+import type { ParticipacaoPolicialItem } from '@/actions/turma-actions'
 import { AREA_OPTIONS, ESCOLARIDADE_OPTIONS, RESULTADO_TAF_OPTIONS, SEXO_OPTIONS } from '@/lib/domain'
 import { formatCpf } from '@/lib/cpf'
 import { formatDate, optionLabel } from '@/lib/format'
@@ -51,9 +53,10 @@ interface PolicialFichaProps {
   policial: PolicialPlain
   taf: TafStatus
   tafValidadeMeses: number
+  participacoes: ParticipacaoPolicialItem[]
 }
 
-export function PolicialFicha({ policial, taf, tafValidadeMeses }: PolicialFichaProps) {
+export function PolicialFicha({ policial, taf, tafValidadeMeses, participacoes }: PolicialFichaProps) {
   const ultima = policial.ultimaAvaliacaoFisica
   const saude = policial.saude ?? {}
   const temSaude = Object.values(saude).some(Boolean)
@@ -173,9 +176,41 @@ export function PolicialFicha({ policial, taf, tafValidadeMeses }: PolicialFicha
               <CardTitle>Cursos da CIPE</CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-sm text-muted-foreground">
-                Os cursos e instruções ministrados pela CIPE aparecerão aqui quando as turmas forem cadastradas.
-              </p>
+              {participacoes.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Nenhuma participação em turmas da CIPE.</p>
+              ) : (
+                <ul className="divide-y">
+                  {participacoes.map((item) => (
+                    <li key={item._id} className="space-y-1 py-3 first:pt-0 last:pb-0">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <Link
+                          href={`/cursos/${item.cursoId}/turmas/${item.turmaId}`}
+                          className="font-medium hover:underline"
+                        >
+                          {item.cursoSigla ? `${item.cursoSigla} · ${item.cursoNome}` : item.cursoNome}
+                        </Link>
+                        <div className="flex flex-wrap gap-1.5">
+                          <StatusParticipacaoBadge status={item.status} />
+                          {item.status === 'concluido' && <ValidadeBadge validoAte={item.validoAte} />}
+                        </div>
+                      </div>
+                      <p className="text-sm text-muted-foreground">
+                        {[
+                          `Turma ${item.turmaCodigo}`,
+                          item.cargaHoraria ? `${item.cargaHoraria} h` : null,
+                          item.status === 'concluido' && item.dataConclusao
+                            ? `Concluído em ${formatDate(item.dataConclusao)}`
+                            : `Início em ${formatDate(item.dataInicio)}`,
+                          item.status === 'concluido' && item.validoAte ? `Válido até ${formatDate(item.validoAte)}` : null,
+                          item.certificadoNumero ? `Certificado ${item.certificadoNumero}` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </CardContent>
           </Card>
           <Card>

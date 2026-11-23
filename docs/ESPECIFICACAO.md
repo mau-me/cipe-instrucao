@@ -281,10 +281,10 @@ iniciais de Policiais e Cursos.
 ### 6.1 Policiais — fichas (✅ P0, fase 1)
 - **Lista** (`/policiais`):
   - busca por nome, nome de guerra ou matrícula;
-  - filtros por situação, pelotão, TAF em dia/vencido/sem registro e "mostrar só arquivadas"
-    (o filtro por curso realizado entra na fase 2, junto com as turmas);
+  - filtros por situação, pelotão, TAF em dia/vencido/sem registro, curso concluído (fase 2) e
+    "mostrar só arquivadas";
   - cards no celular e tabela no desktop, com foto, patente + nome de guerra, matrícula, situação e
-    selo de TAF (o de reciclagem vencida entra na fase 2).
+    selos de TAF e de reciclagem vencida (fase 2).
 - **Cadastro e edição** (`/policiais/novo`, `/policiais/[id]/editar`):
   - formulário em seções (Identificação, Funcional, Contato, Saúde, Habilitações, Interesses, Observações);
   - foto pela câmera ou galeria, com compressão (`compressImage` em `lib/utils.ts`).
@@ -326,7 +326,7 @@ O efetivo atual está numa planilha que será exportada depois. Importação por
 
 Cursos e instruções **não** terão importação: serão cadastrados manualmente.
 
-### 6.2 Cursos, turmas e participações (🔮 P0, fase 2)
+### 6.2 Cursos, turmas e participações (✅ P0, fase 2)
 - **Catálogo** (`/cursos`): lista com busca e filtros por tipo, área e ativo; cadastro e edição de curso.
 - **Curso** (`/cursos/[id]`): dados, turmas (da mais recente para a mais antiga) e indicadores
   (total de concluintes, quantos com a capacitação válida/vencida).
@@ -335,6 +335,31 @@ Cursos e instruções **não** terão importação: serão cadastrados manualmen
   - **adicionar participantes em lote** (busca com seleção múltipla);
   - **lançamento rápido** de status, frequência e nota em tabela editável;
   - ao concluir a turma, quem não teve status definido passa a "concluído" (com confirmação).
+
+**Implementação (fase 2):**
+- Rotas: `/cursos`, `/cursos/novo`, `/cursos/[id]`, `/cursos/[id]/editar`, `/cursos/[id]/turmas/nova`,
+  `/cursos/[id]/turmas/[turmaId]` e `/cursos/[id]/turmas/[turmaId]/editar`.
+- **Curso:** sem turmas, pode ser excluído; com turmas, só desativado (e reativado). Curso inativo
+  não aceita turma nova. Mudar a reciclagem recalcula `validoAte` de todas as participações concluídas.
+- **Indicadores do curso:** contam cada policial uma vez (a conclusão mais recente), ignorando fichas
+  arquivadas. "Ver quem concluiu" abre `/policiais?curso=<id>`.
+- **Turma:**
+  - o código é sugerido como `<ano>/<nn>` (próximo número do ano no curso);
+  - a carga horária vazia usa a padrão do curso;
+  - instrutores vêm da lista de policiais (gravam `policialId`) ou são digitados (externos);
+  - o formulário só alterna entre planejada e em andamento; concluir, cancelar e reabrir são botões
+    próprios. Concluir pede a data de término;
+  - excluir a turma exige digitar o código e apaga as participações.
+- **Participantes:**
+  - a adição em lote filtra por nome/matrícula e pelotão, marca vários e ignora quem já está na
+    turma. Entram como "inscrito" (ou "cursando", se a turma já começou);
+  - o número de vagas só gera aviso, não bloqueia;
+  - o lançamento rápido edita status, frequência, nota, data de conclusão e nº do certificado de
+    cada um, com "marcar todos como"; só as linhas alteradas são enviadas;
+  - sem data de conclusão, vale o término da turma (ou hoje).
+- **Ficha do policial:** a aba Cursos lista as participações (status, conclusão, validade, certificado),
+  com link para a turma. A lista de policiais mostra "Reciclagem vencida" quando a conclusão mais
+  recente de algum curso com reciclagem já venceu.
 
 ### 6.3 Avaliação física (🔮 P1, fase 3)
 - Lançar avaliação pela ficha do policial e em lote ("aplicação do TAF": data + lista de policiais,
@@ -424,7 +449,8 @@ Policiais (celular)               Ficha (celular)
 | `/login` | público | ✅ |
 | `/` (painel) | logado | ✅ (indicadores: fase 3) |
 | `/policiais`, `/policiais/novo`, `/policiais/[id]`, `/policiais/[id]/editar` | logado | ✅ |
-| `/cursos`, `/cursos/novo`, `/cursos/[id]`, `/cursos/[id]/turmas/[turmaId]` | logado | 2 |
+| `/cursos`, `/cursos/novo`, `/cursos/[id]`, `/cursos/[id]/editar` | logado | ✅ |
+| `/cursos/[id]/turmas/nova`, `/cursos/[id]/turmas/[turmaId]`, `/cursos/[id]/turmas/[turmaId]/editar` | logado | ✅ |
 | `/relatorios` | logado | 4 |
 | `/usuarios` | admin | ✅ |
 | `/importar` | admin | 1b |
@@ -437,8 +463,8 @@ Policiais (celular)               Ficha (celular)
 | `actions/auth-actions.ts` ✅ | `loginAction`, `setupPasswordAction`, `logoutAction`, `changePasswordAction`, `requestPasswordResetAction`, `createUserAction`, `updateUserAction`, `deleteUserAction`, `listUsersAction`, `adminClearUserPasswordAction` |
 | `actions/policial-actions.ts` ✅ | `listPoliciaisAction(filtros)`, `getPolicialAction(id)`, `listSugestoesAction()` (pelotões, funções e armamentos já usados), `createPolicialAction(formData)`, `updatePolicialAction(id, formData)` (a foto vai no mesmo `FormData`: `foto` ou `removerFoto=1`), `archivePolicialAction(id)`, `restorePolicialAction(id)`, `deletePolicialAction(id, matriculaConfirmacao)` |
 | `actions/avaliacao-actions.ts` | `listAvaliacoesAction(policialId)`, `createAvaliacaoAction`, `createAvaliacoesEmLoteAction`, `updateAvaliacaoAction`, `deleteAvaliacaoAction` |
-| `actions/curso-actions.ts` | `listCursosAction`, `getCursoAction`, `createCursoAction`, `updateCursoAction`, `deleteOrDeactivateCursoAction` |
-| `actions/turma-actions.ts` | `createTurmaAction`, `updateTurmaAction`, `concluirTurmaAction`, `cancelarTurmaAction`, `addParticipantesAction(turmaId, policialIds[])`, `updateParticipacoesAction(turmaId, linhas[])`, `removeParticipacaoAction` |
+| `actions/curso-actions.ts` ✅ | `listCursosAction(filtros)`, `listCursosOpcoesAction()`, `getCursoAction(id)` (curso, turmas e indicadores), `createCursoAction`, `updateCursoAction`, `setCursoAtivoAction`, `deleteOrDeactivateCursoAction` |
+| `actions/turma-actions.ts` ✅ | `getTurmaAction`, `sugerirCodigoTurmaAction`, `listPoliciaisOpcoesAction`, `createTurmaAction`, `updateTurmaAction`, `concluirTurmaAction(turmaId, dataFim?)`, `cancelarTurmaAction`, `reabrirTurmaAction`, `deleteTurmaAction(turmaId, codigoConfirmacao)`, `addParticipantesAction(turmaId, policialIds[])`, `updateParticipacoesAction(turmaId, linhas[])`, `removeParticipacaoAction`, `listParticipacoesPolicialAction(policialId)` |
 | `actions/importacao-actions.ts` | `previewImportacaoAction(formData)`, `confirmarImportacaoAction(previewId, modo)` (admin) |
 | `actions/config-actions.ts` | `getTafConfigAction()`, `updateTafConfigAction(dados)` (admin) |
 | `actions/painel-actions.ts` | `getIndicadoresAction()` |
@@ -530,7 +556,7 @@ O plano gratuito do Atlas tem **512 MB por cluster**, agora **dividido com o sis
 | **0 ✅** | Base: login, layout, identidade visual, usuários, painel com atalhos | esta pasta |
 | **1 ✅** | Fichas dos policiais: CRUD, foto, abas, arquivar/excluir, `/api/arquivos`, índices, auditoria | `actions/policial-actions.ts`, `lib/gridfs.ts`, `lib/audit.ts`, `app/(app)/policiais/**`, `components/app/Policial*` |
 | **1b** | Importação do efetivo por CSV (quando a planilha estiver disponível) | `actions/importacao-actions.ts`, `app/(app)/importar/**` |
-| **2** | Cursos, turmas, participações em lote, cursos na ficha | `actions/curso-actions.ts`, `actions/turma-actions.ts`, `app/(app)/cursos/**` |
+| **2 ✅** | Cursos, turmas, participações em lote, cursos na ficha | `actions/curso-actions.ts`, `actions/turma-actions.ts`, `app/(app)/cursos/**` |
 | **3** | Configuração do TAF, avaliação física (individual e em lote) e indicadores do painel | `actions/config-actions.ts`, `actions/avaliacao-actions.ts`, `actions/painel-actions.ts` |
 | **4** | Relatórios CSV, impressão de ficha/lista de presença, tela de auditoria | `app/(app)/relatorios`, `app/api/relatorios`, `app/(app)/auditoria` |
 | **5** | PWA, acesso do próprio policial à ficha (se decidido), melhorias | — |

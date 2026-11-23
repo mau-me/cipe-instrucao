@@ -1,6 +1,14 @@
 import { z } from 'zod'
 import { onlyDigits, isValidCpf } from '@/lib/cpf'
-import { AREA_VALUES, ESCOLARIDADE_VALUES, SITUACAO_VALUES, TIPO_SANGUINEO_VALUES } from '@/lib/domain'
+import {
+  AREA_VALUES,
+  ESCOLARIDADE_VALUES,
+  SITUACAO_VALUES,
+  STATUS_PARTICIPACAO_VALUES,
+  STATUS_TURMA_VALUES,
+  TIPO_CAPACITACAO_VALUES,
+  TIPO_SANGUINEO_VALUES,
+} from '@/lib/domain'
 
 export const PATENTE_OPTIONS = ['SD', 'CB', 'SGT', 'ST', 'ASP', 'TEN', 'CAP', 'MAJ', 'TEN CEL', 'CEL'] as const
 
@@ -159,3 +167,82 @@ export const policialSchema = z.object({
 
 export type PolicialInput = z.input<typeof policialSchema>
 export type PolicialData = z.output<typeof policialSchema>
+
+const optionalInt = (min: number, max: number) =>
+  z
+    .union([z.number().int('Use um número inteiro').min(min, `Mínimo ${min}`).max(max, `Máximo ${max}`), z.literal(''), z.null()])
+    .optional()
+    .transform((value) => (typeof value === 'number' ? value : undefined))
+
+const optionalNumber = (min: number, max: number) =>
+  z
+    .union([z.number().min(min, `Mínimo ${min}`).max(max, `Máximo ${max}`), z.literal(''), z.null()])
+    .optional()
+    .transform((value) => (typeof value === 'number' ? value : undefined))
+
+const requiredDate = z
+  .string({ error: 'Data obrigatória' })
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Data obrigatória')
+  .transform((value) => new Date(`${value}T12:00:00.000Z`))
+
+export const cursoSchema = z.object({
+  nome: z.string().trim().min(3, 'Informe o nome do curso').max(150),
+  sigla: optionalText(20).transform((value) => value?.toUpperCase()),
+  tipo: z.enum(TIPO_CAPACITACAO_VALUES, 'Tipo obrigatório'),
+  area: z.enum(AREA_VALUES, 'Área obrigatória'),
+  cargaHorariaPadrao: optionalInt(1, 5000),
+  reciclagemMeses: optionalInt(1, 240),
+  ementa: optionalText(3000),
+  ativo: z.boolean().default(true),
+})
+
+export const instrutorSchema = z.object({
+  policialId: z
+    .string()
+    .optional()
+    .transform((value) => (value ? value : undefined))
+    .refine((value) => !value || /^[a-f0-9]{24}$/i.test(value), 'Instrutor inválido'),
+  nome: z.string().trim().min(2, 'Informe o nome do instrutor').max(120),
+})
+
+export const turmaSchema = z
+  .object({
+    codigo: z
+      .string()
+      .trim()
+      .min(1, 'Informe o código da turma')
+      .max(20)
+      .transform((value) => value.toUpperCase()),
+    dataInicio: requiredDate,
+    dataFim: optionalDate,
+    local: optionalText(120),
+    cargaHoraria: optionalInt(1, 5000),
+    vagas: optionalInt(1, 1000),
+    status: z.enum(STATUS_TURMA_VALUES, 'Status obrigatório'),
+    instrutores: z.array(instrutorSchema).max(20).default([]),
+    observacoes: optionalText(2000),
+  })
+  .refine((value) => !value.dataFim || value.dataFim >= value.dataInicio, {
+    message: 'O término não pode ser antes do início',
+    path: ['dataFim'],
+  })
+  .refine((value) => value.status !== 'concluida' || !!value.dataFim, {
+    message: 'Turma concluída precisa da data de término',
+    path: ['dataFim'],
+  })
+
+export const participacaoLinhaSchema = z.object({
+  id: z.string().regex(/^[a-f0-9]{24}$/i, 'Participação inválida'),
+  status: z.enum(STATUS_PARTICIPACAO_VALUES, 'Status inválido'),
+  frequencia: optionalNumber(0, 100),
+  nota: optionalNumber(0, 10),
+  dataConclusao: optionalDate,
+  certificadoNumero: optionalText(60),
+  observacoes: optionalText(500),
+})
+
+export type CursoInput = z.input<typeof cursoSchema>
+export type CursoData = z.output<typeof cursoSchema>
+export type TurmaInput = z.input<typeof turmaSchema>
+export type TurmaData = z.output<typeof turmaSchema>
+export type ParticipacaoLinhaInput = z.input<typeof participacaoLinhaSchema>
