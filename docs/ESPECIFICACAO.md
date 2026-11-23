@@ -1,0 +1,574 @@
+# Especificação — Sistema de Instrução da CIPE Polo Industrial
+
+> Documento de referência para construir o sistema. Descreve objetivo, perfis, dados, regras,
+> telas, arquitetura, identidade visual, segurança e o plano de implementação por fases.
+> Fases entregues: **0** (base técnica, identidade visual, login e gestão de usuários) e **1**
+> (fichas dos policiais).
+
+---
+
+## Sumário
+
+1. [Visão geral](#1-visão-geral)
+2. [Perfis e permissões](#2-perfis-e-permissões)
+3. [Stack e arquitetura](#3-stack-e-arquitetura)
+4. [Autenticação](#4-autenticação)
+5. [Modelo de dados](#5-modelo-de-dados)
+6. [Funcionalidades](#6-funcionalidades)
+7. [Regras de negócio](#7-regras-de-negócio)
+8. [Telas e navegação](#8-telas-e-navegação)
+9. [Rotas, Server Actions e APIs](#9-rotas-server-actions-e-apis)
+10. [Identidade visual](#10-identidade-visual)
+11. [Segurança e LGPD](#11-segurança-e-lgpd)
+12. [Armazenamento e limites](#12-armazenamento-e-limites)
+13. [Plano de implementação](#13-plano-de-implementação)
+14. [Configuração e deploy](#14-configuração-e-deploy)
+15. [Decisões registradas](#15-decisões-registradas)
+
+---
+
+## 1. Visão geral
+
+### Objetivo
+Centralizar, para a **Coordenação de Instrução da CIPE Polo Industrial (PMBA)**, duas coisas que hoje
+ficam espalhadas:
+
+1. **Fichas individuais dos policiais**: foto, dados funcionais, contato, saúde (plano de saúde,
+   restrições), habilitações, interesses, cursos realizados e histórico de avaliações físicas.
+2. **Cursos e instruções ministrados pela CIPE**: catálogo de capacitações, turmas (edições) com
+   datas e instrutores, e a participação de cada policial (conclusão, nota, frequência, número do
+   certificado e validade).
+
+### Público
+- **Administrador** (coordenador de instrução): um usuário, gerencia também quem acessa o sistema.
+- **Usuários** (demais membros da coordenação): operam o sistema no dia a dia.
+- Os policiais do efetivo **não acessam** o sistema nesta versão; eles são o objeto das fichas.
+
+### Problemas que resolve
+- Saber rapidamente quem tem um curso (ex.: APH, tiro), quem está com a reciclagem vencida e quem
+  está com o TAF desatualizado.
+- Montar turmas e registrar a participação sem planilhas paralelas.
+- Ter a ficha do policial completa e atualizada num só lugar, inclusive no celular.
+
+### Fora de escopo (nesta versão)
+- Acesso dos próprios policiais (autoatendimento).
+- Integração com sistemas corporativos da PMBA.
+- Escala de serviço, controle de férias ou de material.
+
+---
+
+## 2. Perfis e permissões
+
+| Ação | Admin | Usuário |
+|---|---|---|
+| Entrar no sistema (login, primeiro acesso, alterar senha) | ✅ | ✅ |
+| Ver painel, fichas, cursos, turmas e relatórios | ✅ | ✅ |
+| Criar e editar fichas, avaliações físicas, cursos, turmas e participações | ✅ | ✅ |
+| Arquivar, restaurar e excluir registros | ✅ | ✅ |
+| Exportar relatórios e fichas | ✅ | ✅ |
+| Gerenciar usuários (criar, editar, desativar, limpar senha) | ✅ | ⛔ |
+| Configurar o TAF (validade e índices avaliados) | ✅ | ⛔ |
+| Importar o efetivo por planilha | ✅ | ⛔ |
+| Ver o registro de auditoria | ✅ | ⛔ |
+
+- Papéis em `lib/roles.ts`: `admin` e `user`. Use `isAdmin(role)` para checar acesso.
+- **A permissão é validada no servidor** (Server Actions e route handlers), não só na interface.
+  - `requireAuth()`: qualquer usuário logado.
+  - `requireAdmin()`: só admin.
+- Rotas só de admin ficam em `ADMIN_PATHS` no `middleware.ts` (hoje `/usuarios`; incluir
+  `/configuracoes` e `/importar` quando forem criadas).
+
+---
+
+## 3. Stack e arquitetura
+
+Mesma stack do sistema de viaturas, para reaproveitar conhecimento e componentes.
+
+| Camada | Tecnologia |
+|---|---|
+| Framework | Next.js 14 (App Router) + TypeScript |
+| UI | React 18, Tailwind CSS v4 (CSS-first), shadcn/ui estilo **base-nova** sobre `@base-ui/react` |
+| Ícones / datas / toasts | lucide-react / date-fns (ptBR) / sonner |
+| Tema | next-themes (claro, escuro, sistema) |
+| Banco | MongoDB Atlas (driver oficial v7), banco **`cipe_instrucao`** no mesmo cluster do sistema de viaturas |
+| Arquivos | GridFS (bucket `arquivos`) **somente para a foto do policial** |
+| Validação | Zod v4 |
+| Autenticação | JWT (`jose`) em cookie httpOnly + bcryptjs |
+| Escrita | Server Actions (`'use server'`) |
+
+### Estrutura de pastas
+
+```
+app/
+  layout.tsx                 fontes, tema, fundo marpat, Toaster
+  login/page.tsx             login (matrícula → senha / primeiro acesso / reset)
+  (app)/layout.tsx           exige sessão e monta o layout com menu
+  (app)/page.tsx             painel
+  (app)/policiais/...        fichas (fase 1)
+  (app)/cursos/...           cursos, turmas e participações (fase 2)
+  (app)/usuarios/...         gestão de usuários (admin)
+  (app)/configuracoes/...    validade e índices do TAF (admin, fase 3)
+  (app)/importar/...         importação do efetivo por CSV (admin, fase 1b)
+  api/auth/{me,logout}       sessão
+  api/arquivos/[id]          foto do policial com sessão obrigatória (fase 1)
+actions/                     Server Actions por domínio
+components/app/              componentes de negócio
+components/ui/               shadcn base-nova
+lib/                         mongodb, jwt, auth, roles, validation, domain, utils, session-user
+scripts/                     seed do admin e utilitários de banco
+docs/                        esta especificação
+```
+
+### Padrões
+- Páginas são Server Components que buscam dados e passam para componentes client.
+- Mutação sempre por Server Action, que segue esta ordem:
+  1. valida a sessão;
+  2. valida a entrada com Zod;
+  3. grava;
+  4. registra a auditoria;
+  5. chama `revalidatePath`;
+  6. devolve `{ success }` ou `{ error }`.
+- Formulários longos (ficha) usam `useTransition` + chamada direta da action. Formulários simples
+  podem usar `useFormState`/`useFormStatus` (já usados no login).
+- Datas são gravadas como `Date` (UTC) e exibidas em `dd/MM/yyyy` com `date-fns`/`ptBR`.
+
+---
+
+## 4. Autenticação
+
+Fluxo idêntico ao do sistema de viaturas. **Já implementado nesta pasta.**
+
+1. **Matrícula:** o usuário informa a matrícula em `/login` e o `loginAction` verifica se ela existe e está ativa.
+2. **Primeiro acesso** (`primeiroAcesso: true` ou sem senha): emite um token de *setup*
+   (`purpose: 'setup'`, 10 min) e mostra o formulário de criação de senha (mínimo 8 caracteres,
+   1 maiúscula, 1 número). O `setupPasswordAction` grava o hash bcrypt (custo 12) e cria a sessão.
+3. **Acesso normal:** pede a senha, confere o bcrypt e cria a sessão de 7 dias (`JWT_EXPIRES_IN`).
+4. **Esqueci a senha:** `requestPasswordResetAction` marca `resetRequested: true`. O admin vê o
+   pedido na lista de usuários e usa "Limpar senha" (`adminClearUserPasswordAction`). No próximo
+   login, o usuário define uma senha nova.
+5. **Sessão:** cookie httpOnly `cipe_instrucao_session` (nome diferente do sistema de viaturas, para
+   não haver conflito em `localhost`). `middleware.ts` redireciona quem não tem sessão para `/login`
+   e bloqueia `ADMIN_PATHS` para quem não é admin.
+6. **Sair:** `POST /api/auth/logout` apaga o cookie.
+
+**Primeiro admin:** `npm run db:seed` (variáveis `SEED_ADMIN_*` no `.env.local`). Ele cria o
+usuário com `role: 'admin'` e `primeiroAcesso: true`, e o índice único em `users.matricula`.
+
+> O papel fica gravado no JWT. Se o papel de alguém mudar, isso só vale depois de um novo login.
+
+---
+
+## 5. Modelo de dados
+
+Banco `cipe_instrucao`. Os tipos TypeScript correspondentes estão em `lib/domain.ts`, e as listas
+de opções (situação, áreas, tipos de capacitação etc.) também ficam lá.
+
+### 5.1 `users` (já implementado)
+`matricula` (única), `nome`, `patente`, `email?`, `role: 'admin' | 'user'`, `passwordHash`,
+`isActive`, `primeiroAcesso`, `resetRequested`, `createdAt`, `updatedAt`, `lastLoginAt?`,
+`passwordChangedAt?`.
+
+### 5.2 `policiais` — ficha individual
+
+| Grupo | Campos | Observação |
+|---|---|---|
+| Identificação | `matricula` (única), `nomeCompleto`, `nomeGuerra`, `patente`, `cpf?`, `dataNascimento?`, `sexo?`, `tipoSanguineo?` | CPF validado (dígitos) e guardado só com números |
+| Foto | `fotoId?` (GridFS) | comprimida no cliente (máx. 1280 px, JPEG ~80%) |
+| Funcional | `situacao` (ativo, férias, licença, afastado, transferido, reserva), `dataInclusaoPmba?`, `dataApresentacaoCipe?`, `pelotao?`, `funcao?` | situação padrão: ativo; `pelotao` e `funcao` são texto livre (com sugestões dos valores já usados) |
+| Contato | `contato.telefone?`, `contato.email?`, `contato.cidade?`, `contato.bairro?` | sem endereço completo (minimização) |
+| Emergência | `contatoEmergencia { nome, parentesco, telefone }` | |
+| Formação | `formacao.escolaridade?`, `formacao.cursoSuperior?` | |
+| Saúde | `saude.planoOperadora?`, `planoNome?`, `planoCarteira?`, `planoValidade?`, `alergias?`, `restricoes?` | **dado sensível** (ver seção 11) |
+| Habilitações | `habilitacoes.cnhCategoria?`, `cnhValidade?`, `armamentos[]` (ex.: "Pistola .40", "Fuzil 5.56") | |
+| Interesses | `interesses[]` e `instrutorAreas[]` (lista `AREA_OPTIONS`) | áreas em que tem interesse e em que pode ser instrutor |
+| Cursos externos | `cursosExternos[] { id, nome, instituicao, cargaHoraria?, conclusao?, certificadoNumero? }` | cursos feitos fora da CIPE; certificado só pelo número de registro |
+| Avaliação física | `ultimaAvaliacaoFisica { avaliacaoId, data, resultado }` | cópia da mais recente, para listas e alertas |
+| Outros | `observacoes?`, `arquivado` | |
+| Auditoria | `createdAt`, `createdBy`, `updatedAt`, `updatedBy` | matrícula de quem alterou |
+
+Os cursos **feitos na CIPE** não ficam na ficha: são lidos de `participacoes` (5.6) e aparecem
+juntos com os externos na aba "Cursos".
+
+A lista de campos está **fechada** para a versão inicial (sem fardamento, RG, título de eleitor,
+cursos de formação ou idiomas). A `matricula` do policial usa o mesmo formato de `users.matricula`,
+para permitir no futuro vincular uma conta de acesso à ficha sem migração.
+
+### 5.3 `avaliacoes_fisicas` — histórico
+`policialId`, `data`, `tipo` (TAF, teste de aptidão, outro), `resultado` (apto, apto com restrição,
+inapto, dispensado), `indices` (mapa `chave → valor numérico`, conforme os índices configurados em
+5.9), `conceito?`, `avaliador?`, `observacoes?`, auditoria.
+
+- Ao criar, editar ou excluir uma avaliação, recalcular `policiais.ultimaAvaliacaoFisica`.
+- Os índices **não são fixos no código**. O formulário mostra os índices ativos da configuração.
+  Avaliações antigas guardam as chaves que tinham na época; se um índice for desativado, o valor
+  continua no histórico, exibido com o rótulo salvo na configuração.
+
+### 5.4 `cursos` — catálogo de capacitações
+`nome`, `sigla?`, `tipo` (curso, instrução, estágio, treinamento, nivelamento, palestra), `area`,
+`cargaHorariaPadrao?`, `ementa?`, `reciclagemMeses?` (validade da capacitação; vazio = não vence),
+`ativo`, auditoria.
+
+### 5.5 `turmas` — edições de um curso
+`cursoId`, `codigo` (ex.: `2026/01`, único por curso), `dataInicio`, `dataFim?`, `local?`,
+`cargaHoraria?` (padrão do curso), `instrutores[] { policialId?, nome }` (instrutor interno ou
+externo), `vagas?`, `status` (planejada, em andamento, concluída, cancelada), `observacoes?`,
+auditoria. Sem anexos de arquivo (plano de aula e listas ficam fora do sistema, para poupar o
+armazenamento).
+
+### 5.6 `participacoes` — policial em uma turma
+`turmaId`, `cursoId` (copiado da turma para facilitar consultas), `policialId`, `status`
+(inscrito, cursando, concluído, reprovado, desistente, ausente), `frequencia?` (%), `nota?`,
+`dataConclusao?`, `validoAte?` (= `dataConclusao + curso.reciclagemMeses`), `certificadoNumero?`
+(número de registro do certificado; **o PDF não é armazenado**), `observacoes?`, auditoria.
+
+### 5.7 `audit_logs` — auditoria
+`at`, `by` (matrícula), `action` (create, update, archive, restore, delete, import), `entity`
+(inclui `configuracao` para mudanças no TAF),
+`entityId`, `fields?` (nomes dos campos alterados, **sem os valores**, para não duplicar dado sensível).
+
+### 5.8 GridFS — bucket `arquivos`
+Guarda **apenas fotos de policiais**.
+`metadata { contentType, tipo: 'foto', policialId, enviadoPor }`. No mongodb v7, o `contentType`
+vai em `metadata`. Ao trocar a foto, apagar a anterior.
+
+### 5.9 `configuracoes` — parâmetros ajustáveis
+Documento único `{ _id: 'taf' }`, editado pelo admin:
+
+```js
+{
+  _id: 'taf',
+  validadeMeses: 12,
+  indices: [
+    { chave: 'corrida_12min', rotulo: 'Corrida 12 min', unidade: 'm', ativo: true, ordem: 1 },
+    { chave: 'flexoes', rotulo: 'Flexão de braços', unidade: 'rep', ativo: true, ordem: 2 },
+    { chave: 'abdominais', rotulo: 'Abdominal', unidade: 'rep', ativo: true, ordem: 3 },
+    { chave: 'barra', rotulo: 'Barra fixa', unidade: 'rep', ativo: true, ordem: 4 }
+  ],
+  updatedAt, updatedBy
+}
+```
+
+- Se o documento não existir, usar os valores acima como padrão (`lib/domain.ts`,
+  `TAF_CONFIG_PADRAO`).
+- A `chave` é gerada a partir do rótulo na criação e **não muda depois** (as avaliações gravadas
+  dependem dela). Excluir um índice = desativá-lo.
+
+### 5.10 Índices
+
+| Coleção | Índice |
+|---|---|
+| `users` | `{ matricula: 1 }` único |
+| `policiais` | `{ matricula: 1 }` único; `{ nomeGuerra: 1 }`; `{ situacao: 1, arquivado: 1 }`; `{ 'ultimaAvaliacaoFisica.data': 1 }` |
+| `avaliacoes_fisicas` | `{ policialId: 1, data: -1 }` |
+| `cursos` | `{ nome: 1 }` |
+| `turmas` | `{ cursoId: 1, codigo: 1 }` único; `{ dataInicio: -1 }` |
+| `participacoes` | `{ turmaId: 1, policialId: 1 }` único; `{ policialId: 1 }`; `{ cursoId: 1, validoAte: 1 }` |
+| `audit_logs` | `{ entity: 1, entityId: 1, at: -1 }` |
+
+Criados por `npm run db:indexes` (`scripts/create-indexes.mjs`, idempotente).
+
+---
+
+## 6. Funcionalidades
+
+Status: ✅ pronto nesta pasta · 🔮 a construir. Prioridade: P0 (essencial) a P3 (desejável).
+
+### 6.0 Base (✅, fase 0)
+Login completo, layout responsivo (cabeçalho, menu lateral no desktop, barra inferior no celular),
+tema claro/escuro, identidade visual, gestão de usuários (admin), painel com atalhos e páginas
+iniciais de Policiais e Cursos.
+
+### 6.1 Policiais — fichas (✅ P0, fase 1)
+- **Lista** (`/policiais`):
+  - busca por nome, nome de guerra ou matrícula;
+  - filtros por situação, pelotão, TAF em dia/vencido/sem registro e "mostrar só arquivadas"
+    (o filtro por curso realizado entra na fase 2, junto com as turmas);
+  - cards no celular e tabela no desktop, com foto, patente + nome de guerra, matrícula, situação e
+    selo de TAF (o de reciclagem vencida entra na fase 2).
+- **Cadastro e edição** (`/policiais/novo`, `/policiais/[id]/editar`):
+  - formulário em seções (Identificação, Funcional, Contato, Saúde, Habilitações, Interesses, Observações);
+  - foto pela câmera ou galeria, com compressão (`compressImage` em `lib/utils.ts`).
+- **Ficha** (`/policiais/[id]`), com cabeçalho (foto, patente, nome de guerra, matrícula, situação)
+  e abas:
+  - **Dados:** identificação, funcional, contato, emergência, formação, habilitações.
+  - **Cursos:** participações em turmas da CIPE + cursos externos, com status, carga horária e validade.
+  - **Avaliação física:** histórico e a última em destaque.
+  - **Saúde:** plano e restrições (dado sensível).
+  - **Interesses:** áreas de interesse e de instrutoria.
+- **Arquivar/restaurar** (sai das listas, mas mantém o histórico) e **excluir** (confirmação digitando
+  a matrícula; apaga foto, avaliações e participações).
+
+**Implementação (fase 1):**
+- Formulário único para cadastro e edição (`components/app/policiais/PolicialForm.tsx`):
+  - estado controlado, enviado como JSON em `FormData` (`dados`) junto com a foto;
+  - validado com `policialSchema` no cliente (erros por campo) e de novo no servidor.
+- Pelotão, função e armamentos sugerem os valores já cadastrados (`datalist`).
+- Toda sessão de Server Action passa por `requireActiveUser()`: além do JWT, confere no banco se o
+  usuário ainda está ativo.
+- A auditoria grava em `audit_logs` os nomes dos campos alterados em cada edição.
+
+### 6.1b Importação do efetivo (🔮 P1, logo após a fase 1)
+O efetivo atual está numa planilha que será exportada depois. Importação por **CSV** em `/importar`
+(admin):
+
+1. Baixar o modelo CSV com as colunas aceitas: `matricula`, `nome_completo`, `nome_guerra`,
+   `patente`, `cpf`, `data_nascimento` (dd/mm/aaaa), `sexo`, `tipo_sanguineo`, `situacao`,
+   `pelotao`, `funcao`, `telefone`, `email`, `data_inclusao_pmba`, `data_apresentacao_cipe`.
+2. Enviar o arquivo e ver uma **prévia**: linhas válidas, linhas com erro (motivo por linha) e
+   matrículas que já existem.
+3. Escolher, para matrículas existentes, **ignorar** ou **atualizar** os campos preenchidos.
+4. Confirmar. A importação grava em lote, registra um único `audit_log` (`action: 'import'`) e mostra
+   o resumo.
+
+- Separador `;` ou `,`, codificação UTF-8 (com BOM do Excel), cabeçalho obrigatório.
+- Campos fora do modelo são ignorados. Foto, saúde e cursos não entram pela planilha.
+- Antes de implementar, conferir a planilha real para ajustar os nomes das colunas.
+
+Cursos e instruções **não** terão importação: serão cadastrados manualmente.
+
+### 6.2 Cursos, turmas e participações (🔮 P0, fase 2)
+- **Catálogo** (`/cursos`): lista com busca e filtros por tipo, área e ativo; cadastro e edição de curso.
+- **Curso** (`/cursos/[id]`): dados, turmas (da mais recente para a mais antiga) e indicadores
+  (total de concluintes, quantos com a capacitação válida/vencida).
+- **Turma** (`/cursos/[id]/turmas/[turmaId]`):
+  - dados, instrutores e lista de participantes (com o número do certificado de cada um);
+  - **adicionar participantes em lote** (busca com seleção múltipla);
+  - **lançamento rápido** de status, frequência e nota em tabela editável;
+  - ao concluir a turma, quem não teve status definido passa a "concluído" (com confirmação).
+
+### 6.3 Avaliação física (🔮 P1, fase 3)
+- Lançar avaliação pela ficha do policial e em lote ("aplicação do TAF": data + lista de policiais,
+  com uma linha por policial e uma coluna por índice ativo).
+- **Configurações do TAF** (`/configuracoes`, admin): validade em meses e lista de índices
+  (adicionar, renomear rótulo/unidade, reordenar, ativar/desativar).
+- O painel mostra quem está com o TAF vencido.
+
+### 6.4 Painel com indicadores (🔮 P1, fase 3)
+- efetivo ativo e quantos estão afastados;
+- TAF vencido ou sem registro;
+- capacitações com reciclagem vencida ou vencendo em 60 dias;
+- próximas turmas e turmas em andamento;
+- cobertura por área (ex.: % do efetivo com APH válido).
+
+Cada indicador leva para a lista já filtrada.
+
+### 6.5 Relatórios e exportação (🔮 P2, fase 4)
+- CSV de policiais com filtros, participantes de uma turma e cursos por policial.
+- Ficha individual para impressão/PDF (página com estilo de impressão).
+- Lista de presença da turma para impressão.
+
+### 6.6 Auditoria (🔮 P2, fase 4)
+Tela só para admin, com quem alterou o quê e quando, filtrável por policial, usuário e período.
+
+### 6.7 PWA e uso offline (🔮 P3, fase 5)
+Instalar no celular. Se usar `next-pwa`, manter `disable` em desenvolvimento, como no sistema de
+viaturas: o service worker em dev recarrega a página e apaga formulários.
+
+---
+
+## 7. Regras de negócio
+
+1. **Matrícula:** é única entre os policiais, gravada em maiúsculas e sem espaços.
+2. **CPF:** é opcional; quando informado, precisa ter dígitos verificadores válidos e é gravado só com números.
+3. **TAF em dia:** a última avaliação precisa ter menos de `configuracoes.taf.validadeMeses` (padrão
+   **12 meses**, ajustável pelo admin). Sem avaliação, aparece como "sem registro". Mudar a validade
+   recalcula os alertas na hora (o cálculo é feito na consulta, não gravado).
+4. **Validade de curso:** `validoAte = dataConclusao + reciclagemMeses`. Fica "vencida" se
+   `validoAte < hoje` e "vencendo" se faltam menos de 60 dias.
+5. **Participação** é única por turma e policial. Um policial arquivado não pode ser adicionado a turmas novas.
+6. **Turma cancelada** não aceita participantes novos. **Turma concluída** exige `dataFim`.
+7. **Situação ≠ ativo** não impede consulta nem lançamento de histórico; só tira o policial dos indicadores de efetivo ativo.
+8. **Exclusão de curso** só é possível sem turmas. Com turmas, ele é desativado (`ativo: false`).
+9. **Toda mutação** grava `updatedBy`/`updatedAt` e um registro em `audit_logs`.
+10. **Arquivos:** só a foto do policial (JPEG, PNG ou WEBP), até 2 MB depois da compressão
+    (`MAX_PHOTO_SIZE_MB`). Certificados são registrados apenas pelo número.
+11. **Índice do TAF:** a chave é imutável; desativar não apaga valores de avaliações antigas.
+12. **Importação:** matrícula é a chave; uma linha com matrícula repetida no mesmo arquivo invalida
+    as duas.
+
+---
+
+## 8. Telas e navegação
+
+Menu lateral (desktop) e barra inferior (celular): **Painel**, **Policiais**, **Cursos e instruções**
+e, para admin, **Usuários** (só no menu lateral).
+
+```
+Policiais (celular)               Ficha (celular)
+┌──────────────────────────┐      ┌──────────────────────────┐
+│ ▣ Instrução     ☀ ⎋      │      │ ← Policiais               │
+│ Policiais     [+ Nova]   │      │ [foto] SD Fulano          │
+│ [buscar nome/matrícula ] │      │        ALMEIDA            │  ← nome de guerra em destaque
+│ [Situação ▾] [Filtros ▾] │      │        123456 · Ativo     │
+│ ┌──────────────────────┐ │      │ Dados Cursos TAF Saúde …  │
+│ │[f] SD ALMEIDA        │ │      │ ┌──────────────────────┐ │
+│ │    123456 · Ativo    │ │      │ │ Último TAF 03/2026   │ │
+│ │    TAF vencido       │ │      │ │ Apto                 │ │
+│ └──────────────────────┘ │      │ └──────────────────────┘ │
+│ Painel  Policiais Cursos │      │ [Editar ficha]            │
+└──────────────────────────┘      └──────────────────────────┘
+```
+
+- **Destaque:** o nome de guerra é o elemento principal da ficha (classe `.prefixo`, herdada do
+  sistema de viaturas, condensada em verde-noite), como o nome no peito da farda.
+- Alinhamento à esquerda nas telas internas; login centralizado.
+- Lista vazia sempre com uma ação ("Cadastrar a primeira ficha").
+
+---
+
+## 9. Rotas, Server Actions e APIs
+
+### Páginas
+| Rota | Acesso | Fase |
+|---|---|---|
+| `/login` | público | ✅ |
+| `/` (painel) | logado | ✅ (indicadores: fase 3) |
+| `/policiais`, `/policiais/novo`, `/policiais/[id]`, `/policiais/[id]/editar` | logado | ✅ |
+| `/cursos`, `/cursos/novo`, `/cursos/[id]`, `/cursos/[id]/turmas/[turmaId]` | logado | 2 |
+| `/relatorios` | logado | 4 |
+| `/usuarios` | admin | ✅ |
+| `/importar` | admin | 1b |
+| `/configuracoes` | admin | 3 |
+| `/auditoria` | admin | 4 |
+
+### Server Actions
+| Arquivo | Actions |
+|---|---|
+| `actions/auth-actions.ts` ✅ | `loginAction`, `setupPasswordAction`, `logoutAction`, `changePasswordAction`, `requestPasswordResetAction`, `createUserAction`, `updateUserAction`, `deleteUserAction`, `listUsersAction`, `adminClearUserPasswordAction` |
+| `actions/policial-actions.ts` ✅ | `listPoliciaisAction(filtros)`, `getPolicialAction(id)`, `listSugestoesAction()` (pelotões, funções e armamentos já usados), `createPolicialAction(formData)`, `updatePolicialAction(id, formData)` (a foto vai no mesmo `FormData`: `foto` ou `removerFoto=1`), `archivePolicialAction(id)`, `restorePolicialAction(id)`, `deletePolicialAction(id, matriculaConfirmacao)` |
+| `actions/avaliacao-actions.ts` | `listAvaliacoesAction(policialId)`, `createAvaliacaoAction`, `createAvaliacoesEmLoteAction`, `updateAvaliacaoAction`, `deleteAvaliacaoAction` |
+| `actions/curso-actions.ts` | `listCursosAction`, `getCursoAction`, `createCursoAction`, `updateCursoAction`, `deleteOrDeactivateCursoAction` |
+| `actions/turma-actions.ts` | `createTurmaAction`, `updateTurmaAction`, `concluirTurmaAction`, `cancelarTurmaAction`, `addParticipantesAction(turmaId, policialIds[])`, `updateParticipacoesAction(turmaId, linhas[])`, `removeParticipacaoAction` |
+| `actions/importacao-actions.ts` | `previewImportacaoAction(formData)`, `confirmarImportacaoAction(previewId, modo)` (admin) |
+| `actions/config-actions.ts` | `getTafConfigAction()`, `updateTafConfigAction(dados)` (admin) |
+| `actions/painel-actions.ts` | `getIndicadoresAction()` |
+| `actions/audit-actions.ts` | `listAuditLogsAction(filtros)` (admin) |
+
+### Route handlers
+| Rota | Descrição |
+|---|---|
+| `GET /api/auth/me` ✅ | usuário da sessão |
+| `POST /api/auth/logout` ✅ | apaga o cookie |
+| `GET /api/arquivos/[id]` ✅ | foto do policial do GridFS **com sessão obrigatória** e `Cache-Control: private` |
+| `GET /api/importar/modelo.csv` | modelo de planilha para importação (admin) |
+| `GET /api/relatorios/[tipo].csv` | exportações CSV (fase 4) |
+
+---
+
+## 10. Identidade visual
+
+Herdada do sistema de viaturas e **já aplicada** em `app/globals.css` e `app/layout.tsx`.
+
+| Token | Claro | Escuro | Uso |
+|---|---|---|---|
+| `primary` (verde-noite) | `#15281E` | `#8DB39A` | ação principal, item ativo, nome de guerra |
+| `brand` (couro do brasão) | `#7A4524` | `#C08A5E` | faixa de identidade (`.faixa-marpat`) |
+| `warning` (sol do brasão) | `#B05515` | `#E59145` | alertas: TAF vencido, reciclagem vencendo |
+| `destructive` | `#B42318` | `#F06A5B` | excluir e erros |
+| `background` | `#F1F2EC` | `#0F1411` | fundo |
+
+- **Tipografia:**
+  - Barlow no texto;
+  - Barlow Semi Condensed em títulos, números e no destaque `.prefixo`;
+  - carregadas via `next/font/google`.
+- **Fundo:** tecido marpat da farda das CIPEs (`.marpat-fundo`), com véu ajustável em `--marpat-veu`.
+  Cards e painéis são sólidos.
+- **Toque:** botões, campos e selects com 44 px de altura; texto de campos com 16 px (evita zoom no iOS).
+- **Componentes:** shadcn base-nova sobre `@base-ui/react`.
+  - `<Button render={...}>`, não `asChild`.
+  - Componentes usados como `render` precisam de `React.forwardRef` (React 18).
+  - Para painéis com conteúdo livre, use `Popover`, não `DropdownMenu`.
+- **Selos:** `Badge` com as variantes `default`, `secondary`, `outline`, `destructive` e `warning`.
+- **Textos:** pt-BR, frases em caixa normal, verbos de ação nos botões ("Salvar ficha", "Adicionar
+  participantes"), sem rótulos em caixa alta.
+
+---
+
+## 11. Segurança e LGPD
+
+O sistema guarda **dados pessoais** (CPF, contato, foto) e **dados pessoais sensíveis** (saúde).
+
+- **Finalidade e base legal:** gestão da capacitação e da aptidão do efetivo pela unidade, no
+  exercício de atribuições legais da administração pública (LGPD art. 7º, III, e art. 11, II, "b").
+  Confirmar com a assessoria jurídica/encarregado de dados da PMBA.
+- **Minimização:** sem endereço completo, sem dados bancários, sem diagnóstico médico (só
+  "restrições" e alergias relevantes para a instrução).
+- **Acesso:**
+  - somente usuários autenticados;
+  - **arquivos nunca públicos**: `/api/arquivos/[id]` exige sessão. Isso é diferente do sistema de
+    viaturas, onde `/api/photos` é público.
+- **Auditoria:** toda alteração gera um registro em `audit_logs`, sem copiar valores sensíveis.
+- **Senhas:** bcrypt custo 12; JWT com `JWT_SECRET` longo e aleatório; cookie httpOnly, `secure` em
+  produção e `sameSite=lax`.
+- **Exclusão:** ao excluir uma ficha, apagar também a foto, as avaliações e as participações.
+- **Busca segura:** termos de busca escapados com `escapeRegExp` (`lib/utils.ts`) antes de ir para `$regex`.
+- **Backups:** habilitar no Atlas. Exportações CSV contêm dado pessoal e devem ser tratadas como
+  documento restrito.
+
+---
+
+## 12. Armazenamento e limites
+
+O plano gratuito do Atlas tem **512 MB por cluster**, agora **dividido com o sistema de viaturas**.
+
+| Item | Tamanho estimado | Volume | Total |
+|---|---|---|---|
+| Foto do policial (comprimida) | ~200 KB | 300 policiais | ~60 MB |
+| Documentos (fichas, avaliações, turmas, participações, logs) | ~2 KB | ~20 mil | ~40 MB |
+
+- Com certificados registrados só pelo número e sem anexos, o sistema deve ficar abaixo de
+  **~100 MB** mesmo com anos de histórico.
+- Acompanhar o uso pelo painel do Atlas. Uma tela de armazenamento no estilo da que existe no
+  sistema de viaturas pode ser portada se necessário.
+
+---
+
+## 13. Plano de implementação
+
+| Fase | Entrega | Principais arquivos |
+|---|---|---|
+| **0 ✅** | Base: login, layout, identidade visual, usuários, painel com atalhos | esta pasta |
+| **1 ✅** | Fichas dos policiais: CRUD, foto, abas, arquivar/excluir, `/api/arquivos`, índices, auditoria | `actions/policial-actions.ts`, `lib/gridfs.ts`, `lib/audit.ts`, `app/(app)/policiais/**`, `components/app/Policial*` |
+| **1b** | Importação do efetivo por CSV (quando a planilha estiver disponível) | `actions/importacao-actions.ts`, `app/(app)/importar/**` |
+| **2** | Cursos, turmas, participações em lote, cursos na ficha | `actions/curso-actions.ts`, `actions/turma-actions.ts`, `app/(app)/cursos/**` |
+| **3** | Configuração do TAF, avaliação física (individual e em lote) e indicadores do painel | `actions/config-actions.ts`, `actions/avaliacao-actions.ts`, `actions/painel-actions.ts` |
+| **4** | Relatórios CSV, impressão de ficha/lista de presença, tela de auditoria | `app/(app)/relatorios`, `app/api/relatorios`, `app/(app)/auditoria` |
+| **5** | PWA, acesso do próprio policial à ficha (se decidido), melhorias | — |
+
+**Para cada fase:**
+1. Esquemas Zod em `lib/validation.ts`.
+2. Actions com `requireAuth`/`requireAdmin`.
+3. Telas mobile-first.
+4. Atualizar `docs/`.
+5. Verificar com `npm run lint`, `npm run typecheck` e `npm run build`.
+
+---
+
+## 14. Configuração e deploy
+
+1. `npm install`
+2. Copiar `.env.example` para `.env.local` e preencher:
+   - `MONGODB_URI`: a mesma do sistema de viaturas, se for o mesmo cluster;
+   - `MONGODB_DB=cipe_instrucao`;
+   - `JWT_SECRET`: **diferente** do sistema de viaturas;
+   - `SEED_ADMIN_*`: seus dados (matrícula, nome, patente, e-mail).
+3. `npm run db:seed` para criar o admin e `npm run db:indexes` para os índices. Depois, acessar
+   `/login` e definir a senha.
+4. `npm run dev` (ou `npm run dev:network` para testar no celular pela rede local).
+5. **Deploy:** Vercel + Atlas, como o sistema de viaturas. Configurar as mesmas variáveis no projeto
+   da Vercel e liberar o IP/acesso no Atlas.
+
+---
+
+## 15. Decisões registradas
+
+Respostas às questões levantadas antes da fase 1 (20/11/2026):
+
+| Tema | Decisão | Onde está refletido |
+|---|---|---|
+| Campos da ficha | A lista da seção 5.2 está completa; nada a acrescentar | 5.2 |
+| TAF | Validade padrão de 12 meses **ajustável**; índices avaliados também **ajustáveis** | 5.3, 5.9, 6.3, regra 3 |
+| Certificados | Registrar **só o número de registro**; PDFs não são armazenados | 5.2, 5.6, 5.8, 12 |
+| Planilhas | O efetivo será importado por planilha mais tarde; cursos e instruções serão lançados manualmente | 6.1b, fase 1b |
+| Pelotões/equipes | Texto livre | 5.2 |
+| Policiais como usuários | Fora do escopo inicial; pode ser adicionado depois (matrícula compatível com `users`) | 1, 5.2, fase 5 |

@@ -1,0 +1,40 @@
+# Instrução CIPE
+
+Sistema da Coordenação de Instrução da CIPE Polo Industrial (PMBA) para manter as fichas
+individuais dos policiais e controlar os cursos e instruções ministrados pela unidade.
+
+A especificação completa está em [`docs/ESPECIFICACAO.md`](docs/ESPECIFICACAO.md).
+
+## O que já funciona (fases 0 e 1)
+
+- Login por matrícula com primeiro acesso, senha e pedido de redefinição
+- Layout responsivo (menu lateral no desktop, barra inferior no celular), tema claro/escuro
+- Identidade visual do sistema de viaturas (verde-noite, couro, fundo marpat, Barlow)
+- Gestão de usuários (somente admin)
+- Fichas dos policiais: lista com busca e filtros, cadastro/edição com foto, ficha com abas,
+  arquivar/restaurar e excluir
+- Painel e página inicial de Cursos
+
+## Como rodar
+
+```bash
+npm install
+cp .env.example .env.local   # preencha MONGODB_URI, JWT_SECRET e SEED_ADMIN_*
+npm run db:seed              # cria o admin no banco cipe_instrucao
+npm run db:indexes           # cria os índices das coleções
+npm run dev                  # http://localhost:3000
+```
+
+Acesse `/login` com a matrícula do admin e defina a senha no primeiro acesso.
+
+## Comandos
+
+| Comando | Descrição |
+|---|---|
+| `npm run dev` | desenvolvimento |
+| `npm run dev:network` | desenvolvimento acessível pela rede local (teste no celular) |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | TypeScript sem gerar arquivos |
+| `npm run build` / `npm start` | build e servidor de produção |
+| `npm run db:seed` | cria o admin inicial |
+| `npm run db:indexes` | cria/garante os índices (idempotente) |

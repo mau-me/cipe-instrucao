@@ -1,0 +1,177 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+
+@custom-variant dark (&:is(.dark *));
+
+@layer base {
+  :root {
+    --background: #f1f2ec;
+    --foreground: #1a2119;
+    --card: #ffffff;
+    --card-foreground: #1a2119;
+    --popover: #ffffff;
+    --popover-foreground: #1a2119;
+    --primary: #15281e;
+    --primary-foreground: #f4f7f2;
+    --secondary: #e4e7dd;
+    --secondary-foreground: #1a2119;
+    --muted: #e7e9e1;
+    --muted-foreground: #5c6658;
+    --accent: #e3e7e1;
+    --accent-foreground: #1a2119;
+    --brand: #7a4524;
+    --brand-foreground: #fbf6f1;
+    --warning: #b05515;
+    --warning-foreground: #fffaf5;
+    --destructive: #b42318;
+    --destructive-foreground: #fff5f4;
+    --border: #d3d6cb;
+    --input: #c4c8bb;
+    --ring: #3e5a49;
+    --chart-1: #15281e;
+    --chart-2: #7a4524;
+    --chart-3: #b05515;
+    --chart-4: #8f9a88;
+    --chart-5: #3e5a46;
+    --radius: 0.5rem;
+    --sidebar: #ffffff;
+    --sidebar-foreground: #1a2119;
+    --sidebar-primary: #15281e;
+    --sidebar-primary-foreground: #f4f7f2;
+    --sidebar-accent: #e3e7e1;
+    --sidebar-accent-foreground: #1a2119;
+    --sidebar-border: #d3d6cb;
+    --sidebar-ring: #3e5a49;
+    --marpat-veu: color-mix(in oklab, var(--background) 84%, transparent);
+  }
+
+  .dark {
+    --background: #0f1411;
+    --foreground: #e8ebe3;
+    --card: #161c18;
+    --card-foreground: #e8ebe3;
+    --popover: #161c18;
+    --popover-foreground: #e8ebe3;
+    --primary: #8db39a;
+    --primary-foreground: #0f1411;
+    --secondary: #1f2621;
+    --secondary-foreground: #e8ebe3;
+    --muted: #1c231e;
+    --muted-foreground: #9aa493;
+    --accent: #1f2a22;
+    --accent-foreground: #e8ebe3;
+    --brand: #c08a5e;
+    --brand-foreground: #1a120c;
+    --warning: #e59145;
+    --warning-foreground: #1f1206;
+    --destructive: #f06a5b;
+    --destructive-foreground: #1f0806;
+    --border: #29322b;
+    --input: #333e35;
+    --ring: #7d9f88;
+    --chart-1: #8db39a;
+    --chart-2: #c08a5e;
+    --chart-3: #e59145;
+    --chart-4: #9aa493;
+    --chart-5: #3e5a46;
+    --sidebar: #131915;
+    --sidebar-foreground: #e8ebe3;
+    --sidebar-primary: #8db39a;
+    --sidebar-primary-foreground: #0f1411;
+    --sidebar-accent: #1f2a22;
+    --sidebar-accent-foreground: #e8ebe3;
+    --sidebar-border: #29322b;
+    --sidebar-ring: #7d9f88;
+    --marpat-veu: color-mix(in oklab, var(--background) 80%, transparent);
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: var(--font-barlow), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-barlow-semi-condensed), var(--font-barlow), ui-sans-serif, sans-serif;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-heading;
+  }
+}
+
+@layer components {
+  .prefixo {
+    font-family: var(--font-heading);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.01em;
+    line-height: 1;
+    color: var(--primary);
+  }
+
+  .marpat-fundo {
+    background-color: var(--background);
+    background-image: linear-gradient(var(--marpat-veu), var(--marpat-veu)), url(/marpat.jpg);
+    background-size: auto, 480px auto;
+    background-repeat: repeat;
+    image-rendering: pixelated;
+  }
+
+  .faixa-marpat {
+    background-color: var(--brand);
+    background-image: linear-gradient(
+        color-mix(in oklab, var(--brand) 55%, transparent),
+        color-mix(in oklab, var(--brand) 55%, transparent)
+      ),
+      url(/marpat.jpg);
+    background-size: auto, 320px auto;
+    background-position: center;
+  }
+}

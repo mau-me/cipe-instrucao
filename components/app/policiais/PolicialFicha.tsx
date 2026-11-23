@@ -1,0 +1,286 @@
+import Link from 'next/link'
+import { ArrowLeft, HeartPulse, ShieldAlert } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { FotoPolicial } from './FotoPolicial'
+import { ArquivadoBadge, SituacaoBadge, TafBadge } from './StatusBadges'
+import { PolicialAcoes } from './PolicialAcoes'
+import type { PolicialPlain } from '@/actions/policial-actions'
+import { AREA_OPTIONS, ESCOLARIDADE_OPTIONS, RESULTADO_TAF_OPTIONS, SEXO_OPTIONS } from '@/lib/domain'
+import { formatCpf } from '@/lib/cpf'
+import { formatDate, optionLabel } from '@/lib/format'
+import type { TafStatus } from '@/lib/taf'
+
+function Info({ label, value }: { label: string; value?: string | number | null }) {
+  return (
+    <div className="space-y-0.5">
+      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+      <dd className="text-base">{value || value === 0 ? value : '—'}</dd>
+    </div>
+  )
+}
+
+function Bloco({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <dl className="grid gap-4 sm:grid-cols-2">{children}</dl>
+      </CardContent>
+    </Card>
+  )
+}
+
+function Areas({ values, vazio }: { values: string[]; vazio: string }) {
+  if (values.length === 0) return <p className="text-sm text-muted-foreground">{vazio}</p>
+  return (
+    <ul className="flex flex-wrap gap-2">
+      {values.map((value) => (
+        <li key={value}>
+          <Badge variant="secondary">{optionLabel(AREA_OPTIONS, value)}</Badge>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+interface PolicialFichaProps {
+  policial: PolicialPlain
+  taf: TafStatus
+  tafValidadeMeses: number
+}
+
+export function PolicialFicha({ policial, taf, tafValidadeMeses }: PolicialFichaProps) {
+  const ultima = policial.ultimaAvaliacaoFisica
+  const saude = policial.saude ?? {}
+  const temSaude = Object.values(saude).some(Boolean)
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-5 py-2">
+      <Link
+        href="/policiais"
+        className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
+      >
+        <ArrowLeft className="h-4 w-4" />
+        Policiais
+      </Link>
+
+      <Card>
+        <CardContent className="space-y-4">
+          <div className="flex items-start gap-4">
+            <FotoPolicial fotoId={policial.fotoId} nome={policial.nomeGuerra} className="size-24 text-2xl sm:size-28" />
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <p className="text-sm font-semibold text-muted-foreground">{policial.patente}</p>
+              <h1 className="prefixo break-words text-[2.5rem]">{policial.nomeGuerra}</h1>
+              <p className="text-sm text-muted-foreground">{policial.nomeCompleto}</p>
+              <p className="text-sm tabular-nums">Matrícula {policial.matricula}</p>
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                <SituacaoBadge situacao={policial.situacao} />
+                <TafBadge status={taf} />
+                {policial.arquivado && <ArquivadoBadge />}
+              </div>
+            </div>
+          </div>
+          <PolicialAcoes
+            id={policial._id}
+            matricula={policial.matricula}
+            nomeGuerra={policial.nomeGuerra}
+            arquivado={policial.arquivado}
+          />
+        </CardContent>
+      </Card>
+
+      <Tabs defaultValue="dados">
+        <TabsList variant="line" className="h-11 w-full justify-start overflow-x-auto">
+          <TabsTrigger value="dados" className="h-10 flex-none px-3">Dados</TabsTrigger>
+          <TabsTrigger value="cursos" className="h-10 flex-none px-3">Cursos</TabsTrigger>
+          <TabsTrigger value="taf" className="h-10 flex-none px-3">Avaliação física</TabsTrigger>
+          <TabsTrigger value="saude" className="h-10 flex-none px-3">Saúde</TabsTrigger>
+          <TabsTrigger value="interesses" className="h-10 flex-none px-3">Interesses</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="dados" className="space-y-4 pt-2">
+          <Bloco title="Identificação">
+            <Info label="CPF" value={formatCpf(policial.cpf)} />
+            <Info label="Data de nascimento" value={formatDate(policial.dataNascimento)} />
+            <Info label="Sexo" value={policial.sexo ? optionLabel(SEXO_OPTIONS, policial.sexo) : undefined} />
+            <Info label="Tipo sanguíneo" value={policial.tipoSanguineo} />
+          </Bloco>
+          <Bloco title="Situação funcional">
+            <Info label="Pelotão / equipe" value={policial.pelotao} />
+            <Info label="Função" value={policial.funcao} />
+            <Info label="Inclusão na PMBA" value={formatDate(policial.dataInclusaoPmba)} />
+            <Info label="Apresentação na CIPE" value={formatDate(policial.dataApresentacaoCipe)} />
+          </Bloco>
+          <Bloco title="Contato">
+            <Info label="Telefone" value={policial.contato?.telefone} />
+            <Info label="Email" value={policial.contato?.email} />
+            <Info label="Cidade" value={policial.contato?.cidade} />
+            <Info label="Bairro" value={policial.contato?.bairro} />
+          </Bloco>
+          <Bloco title="Contato de emergência">
+            <Info label="Nome" value={policial.contatoEmergencia?.nome} />
+            <Info label="Parentesco" value={policial.contatoEmergencia?.parentesco} />
+            <Info label="Telefone" value={policial.contatoEmergencia?.telefone} />
+          </Bloco>
+          <Bloco title="Formação e habilitações">
+            <Info
+              label="Escolaridade"
+              value={
+                policial.formacao?.escolaridade
+                  ? optionLabel(ESCOLARIDADE_OPTIONS, policial.formacao.escolaridade)
+                  : undefined
+              }
+            />
+            <Info label="Curso superior" value={policial.formacao?.cursoSuperior} />
+            <Info label="Categoria da CNH" value={policial.habilitacoes?.cnhCategoria} />
+            <Info label="Validade da CNH" value={formatDate(policial.habilitacoes?.cnhValidade)} />
+            <div className="space-y-1 sm:col-span-2">
+              <dt className="text-xs font-medium text-muted-foreground">Armamentos habilitados</dt>
+              <dd>
+                {policial.habilitacoes?.armamentos?.length ? (
+                  <ul className="flex flex-wrap gap-2">
+                    {policial.habilitacoes.armamentos.map((item) => (
+                      <li key={item}>
+                        <Badge variant="outline">{item}</Badge>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  '—'
+                )}
+              </dd>
+            </div>
+          </Bloco>
+          {policial.observacoes && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Observações</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="whitespace-pre-line text-base">{policial.observacoes}</p>
+              </CardContent>
+            </Card>
+          )}
+        </TabsContent>
+
+        <TabsContent value="cursos" className="space-y-4 pt-2">
+          <Card>
+            <CardHeader>
+              <CardTitle>Cursos da CIPE</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-sm text-muted-foreground">
+                Os cursos e instruções ministrados pela CIPE aparecerão aqui quando as turmas forem cadastradas.
+              </p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle>Cursos externos</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {policial.cursosExternos.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Nenhum curso externo registrado.</p>
+              ) : (
+                <ul className="divide-y">
+                  {policial.cursosExternos.map((curso) => (
+                    <li key={curso.id} className="space-y-0.5 py-3 first:pt-0 last:pb-0">
+                      <p className="font-medium">{curso.nome}</p>
+                      <p className="text-sm text-muted-foreground">{curso.instituicao}</p>
+                      <p className="text-sm text-muted-foreground">
+                        {[
+                          curso.cargaHoraria ? `${curso.cargaHoraria} h` : null,
+                          curso.conclusao ? `Concluído em ${formatDate(curso.conclusao)}` : null,
+                          curso.certificadoNumero ? `Certificado ${curso.certificadoNumero}` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ') || 'Sem detalhes'}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="taf" className="space-y-4 pt-2">
+          <Card>
+            <CardHeader>
+              <CardTitle>Última avaliação física</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {ultima ? (
+                <dl className="grid gap-4 sm:grid-cols-2">
+                  <Info label="Data" value={formatDate(ultima.data)} />
+                  <Info label="Resultado" value={optionLabel(RESULTADO_TAF_OPTIONS, ultima.resultado)} />
+                </dl>
+              ) : (
+                <p className="text-sm text-muted-foreground">Nenhuma avaliação física registrada.</p>
+              )}
+              <p className="text-xs text-muted-foreground">
+                O TAF é considerado em dia por {tafValidadeMeses} meses. O lançamento de avaliações chega na fase 3.
+              </p>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="saude" className="space-y-4 pt-2">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <HeartPulse className="h-5 w-5 text-primary" />
+                Saúde
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <p className="flex items-start gap-2 rounded-lg bg-muted p-3 text-sm text-muted-foreground">
+                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+                Dado sensível. Use apenas para fins de instrução e não compartilhe fora da coordenação.
+              </p>
+              {temSaude ? (
+                <dl className="grid gap-4 sm:grid-cols-2">
+                  <Info label="Operadora do plano" value={saude.planoOperadora} />
+                  <Info label="Plano" value={saude.planoNome} />
+                  <Info label="Número da carteirinha" value={saude.planoCarteira} />
+                  <Info label="Validade do plano" value={formatDate(saude.planoValidade)} />
+                  <div className="sm:col-span-2">
+                    <Info label="Alergias" value={saude.alergias} />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <Info label="Restrições para atividades" value={saude.restricoes} />
+                  </div>
+                </dl>
+              ) : (
+                <p className="text-sm text-muted-foreground">Nenhum dado de saúde registrado.</p>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="interesses" className="space-y-4 pt-2">
+          <Card>
+            <CardHeader>
+              <CardTitle>Áreas de interesse</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <Areas values={policial.interesses ?? []} vazio="Nenhuma área de interesse registrada." />
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle>Pode atuar como instrutor em</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <Areas values={policial.instrutorAreas ?? []} vazio="Nenhuma área de instrutoria registrada." />
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+    </div>
+  )
+}

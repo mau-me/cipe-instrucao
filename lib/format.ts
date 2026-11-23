@@ -1,0 +1,33 @@
+import { format } from 'date-fns'
+import { ptBR } from 'date-fns/locale'
+
+export function formatDate(value: Date | string | null | undefined): string {
+  if (!value) return '—'
+  const date = new Date(value)
+  if (isNaN(date.getTime())) return '—'
+  return format(date, 'dd/MM/yyyy', { locale: ptBR })
+}
+
+export function toDateInput(value: Date | string | null | undefined): string {
+  if (!value) return ''
+  const date = new Date(value)
+  if (isNaN(date.getTime())) return ''
+  return date.toISOString().slice(0, 10)
+}
+
+export function optionLabel<T extends string>(
+  options: readonly { value: T; label: string }[],
+  value: string | null | undefined
+): string {
+  if (!value) return '—'
+  return options.find((option) => option.value === value)?.label ?? value
+}
+
+export function initials(nome: string): string {
+  return nome
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('')
+}
