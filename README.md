@@ -20,6 +20,16 @@ A especificação completa está em [`docs/ESPECIFICACAO.md`](docs/ESPECIFICACAO
 - Configurações do TAF (admin): validade e índices avaliados
 - Painel com indicadores: efetivo, TAF vencido/sem registro, reciclagens, turmas e cobertura por área
 
+## O que falta
+
+- Importação do efetivo por CSV (fase 1b, aguarda a planilha real)
+- Relatórios CSV, impressão da ficha e da lista de presença, tela de auditoria (fase 4)
+- PWA e, se decidido, acesso do próprio policial à ficha (fase 5)
+- Pendências técnicas: atualizar Next.js (vulnerabilidade no 14.2.35), deploy, repositório remoto,
+  testes automatizados
+
+Detalhes na seção 13 da [especificação](docs/ESPECIFICACAO.md#13-plano-de-implementação).
+
 ## Como rodar
 
 ```bash

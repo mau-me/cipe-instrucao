@@ -2,8 +2,9 @@
 
 > Documento de referência para construir o sistema. Descreve objetivo, perfis, dados, regras,
 > telas, arquitetura, identidade visual, segurança e o plano de implementação por fases.
-> Fases entregues: **0** (base técnica, identidade visual, login e gestão de usuários) e **1**
-> (fichas dos policiais).
+> Fases entregues: **0** (base, login e usuários), **1** (fichas dos policiais), **2** (cursos, turmas
+> e participações) e **3** (avaliação física, configurações do TAF e painel). O que já existe e o que
+> falta está resumido na [seção 13](#13-plano-de-implementação).
 
 ---
 
@@ -103,19 +104,20 @@ app/
   layout.tsx                 fontes, tema, fundo marpat, Toaster
   login/page.tsx             login (matrícula → senha / primeiro acesso / reset)
   (app)/layout.tsx           exige sessão e monta o layout com menu
-  (app)/page.tsx             painel
+  (app)/page.tsx             painel com indicadores (fase 3)
   (app)/policiais/...        fichas (fase 1)
   (app)/cursos/...           cursos, turmas e participações (fase 2)
-  (app)/usuarios/...         gestão de usuários (admin)
-  (app)/configuracoes/...    validade e índices do TAF (admin, fase 3)
-  (app)/importar/...         importação do efetivo por CSV (admin, fase 1b)
+  (app)/avaliacoes/          aplicação do TAF em lote (fase 3)
+  (app)/configuracoes/       validade e índices do TAF (admin, fase 3)
+  (app)/usuarios/            gestão de usuários (admin)
+  (app)/importar/...         importação do efetivo por CSV (admin, fase 1b, a fazer)
   api/auth/{me,logout}       sessão
   api/arquivos/[id]          foto do policial com sessão obrigatória (fase 1)
-actions/                     Server Actions por domínio
-components/app/              componentes de negócio
+actions/                     Server Actions por domínio (policial, curso, turma, avaliacao, config, painel, auth)
+components/app/              componentes de negócio, por domínio (policiais/, cursos/, avaliacoes/, configuracoes/)
 components/ui/               shadcn base-nova
-lib/                         mongodb, jwt, auth, roles, validation, domain, utils, session-user
-scripts/                     seed do admin e utilitários de banco
+lib/                         mongodb, jwt, auth, roles, validation, domain, validade, reciclagem, utils…
+scripts/                     seed do admin e criação de índices
 docs/                        esta especificação
 ```
 
@@ -583,19 +585,55 @@ O plano gratuito do Atlas tem **512 MB por cluster**, agora **dividido com o sis
 
 ## 13. Plano de implementação
 
+### Situação em 23/11/2026
+
+**Pronto (fases 0 a 3):**
+- Login por matrícula, primeiro acesso, troca e redefinição de senha; gestão de usuários (admin).
+- Fichas dos policiais com foto protegida, abas, arquivar/restaurar e exclusão confirmada.
+- Catálogo de cursos, turmas, inscrição em lote, lançamento rápido, conclusão e validade (reciclagem).
+- Avaliação física pela ficha e em lote, com validade e índices configuráveis pelo admin.
+- Painel com indicadores do efetivo ativo, com links para as listas filtradas.
+- Auditoria gravada em todas as mutações (ainda sem tela de consulta).
+
+**Falta implementar:**
+
+| Item | Fase | Depende de |
+|---|---|---|
+| Importação do efetivo por CSV (`/importar`, admin), conforme 6.1b | 1b | planilha real do efetivo para ajustar as colunas |
+| Exportações CSV (policiais filtrados, participantes da turma, cursos por policial) | 4 | — |
+| Ficha individual para impressão/PDF e lista de presença da turma | 4 | — |
+| Tela de auditoria (`/auditoria`, admin), filtrável por policial, usuário e período | 4 | — |
+| PWA (instalar no celular) | 5 | — |
+| Acesso do próprio policial à ficha | 5 | decisão da coordenação (hoje fora de escopo) |
+| Tela de uso do armazenamento (portar do sistema de viaturas) | opcional | só se o uso do Atlas crescer |
+
+**Pendências técnicas e de operação:**
+- **Atualizar Next.js:** o `next@14.2.35` tem vulnerabilidade crítica apontada pelo `npm audit`. A
+  correção exige Next 15+ e React 19 (mudam `params`/`searchParams` assíncronos e `useActionState`).
+  Fazer junto com a liberação do Tailwind acima de `4.3.3` (ver `AGENTS.md`).
+- **Testes automatizados:** não há. A verificação hoje é lint, typecheck, build e teste manual.
+- **Deploy:** publicar na Vercel com as variáveis da seção 14 e liberar o acesso no Atlas.
+- **Repositório remoto:** o git é local; configurar o remoto antes do deploy.
+- **LGPD:** confirmar a base legal com o encarregado de dados da PMBA (seção 11).
+- **Backups:** conferir se estão habilitados no Atlas.
+- **Escala:** as listas carregam até 1.000 fichas e filtram TAF e reciclagem na aplicação. Basta para
+  o efetivo atual; com muito mais registros, mover esses filtros para o banco e paginar.
+
+### Fases
+
 | Fase | Entrega | Principais arquivos |
 |---|---|---|
-| **0 ✅** | Base: login, layout, identidade visual, usuários, painel com atalhos | esta pasta |
-| **1 ✅** | Fichas dos policiais: CRUD, foto, abas, arquivar/excluir, `/api/arquivos`, índices, auditoria | `actions/policial-actions.ts`, `lib/gridfs.ts`, `lib/audit.ts`, `app/(app)/policiais/**`, `components/app/Policial*` |
+| **0 ✅** | Base: login, layout, identidade visual, usuários | esta pasta |
+| **1 ✅** | Fichas dos policiais: CRUD, foto, abas, arquivar/excluir, `/api/arquivos`, índices, auditoria | `actions/policial-actions.ts`, `lib/gridfs.ts`, `lib/audit.ts`, `app/(app)/policiais/**`, `components/app/policiais/**` |
 | **1b** | Importação do efetivo por CSV (quando a planilha estiver disponível) | `actions/importacao-actions.ts`, `app/(app)/importar/**` |
-| **2 ✅** | Cursos, turmas, participações em lote, cursos na ficha | `actions/curso-actions.ts`, `actions/turma-actions.ts`, `app/(app)/cursos/**` |
-| **3 ✅** | Configuração do TAF, avaliação física (individual e em lote) e indicadores do painel | `actions/config-actions.ts`, `actions/avaliacao-actions.ts`, `actions/painel-actions.ts` |
+| **2 ✅** | Cursos, turmas, participações em lote, cursos na ficha | `actions/curso-actions.ts`, `actions/turma-actions.ts`, `lib/validade.ts`, `app/(app)/cursos/**`, `components/app/cursos/**` |
+| **3 ✅** | Configuração do TAF, avaliação física (individual e em lote) e indicadores do painel | `actions/config-actions.ts`, `actions/avaliacao-actions.ts`, `actions/painel-actions.ts`, `lib/reciclagem.ts`, `app/(app)/avaliacoes`, `app/(app)/configuracoes` |
 | **4** | Relatórios CSV, impressão de ficha/lista de presença, tela de auditoria | `app/(app)/relatorios`, `app/api/relatorios`, `app/(app)/auditoria` |
 | **5** | PWA, acesso do próprio policial à ficha (se decidido), melhorias | — |
 
 **Para cada fase:**
 1. Esquemas Zod em `lib/validation.ts`.
-2. Actions com `requireAuth`/`requireAdmin`.
+2. Actions com `requireActiveUser`/`requireActiveAdmin`.
 3. Telas mobile-first.
 4. Atualizar `docs/`.
 5. Verificar com `npm run lint`, `npm run typecheck` e `npm run build`.
