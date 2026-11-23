@@ -8,6 +8,8 @@ import {
   GraduationCap,
   UserCog,
   ChevronRight,
+  ClipboardCheck,
+  SlidersHorizontal,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { AuthUser } from './AuthContext'
@@ -27,7 +29,13 @@ export function Sidebar({ user, isOpen, onClose }: SidebarProps) {
     { name: 'Painel', href: '/', icon: LayoutDashboard },
     { name: 'Policiais', href: '/policiais', icon: Users },
     { name: 'Cursos e instruções', href: '/cursos', icon: GraduationCap },
-    ...(isAdmin(user.role) ? [{ name: 'Usuários', href: '/usuarios', icon: UserCog }] : []),
+    { name: 'Aplicação do TAF', href: '/avaliacoes', icon: ClipboardCheck },
+    ...(isAdmin(user.role)
+      ? [
+          { name: 'Usuários', href: '/usuarios', icon: UserCog },
+          { name: 'Configurações do TAF', href: '/configuracoes', icon: SlidersHorizontal },
+        ]
+      : []),
   ]
 
   return (

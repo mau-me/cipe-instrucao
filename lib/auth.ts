@@ -101,6 +101,13 @@ export async function requireActiveUser(): Promise<JWTPayload> {
   return session
 }
 
+export async function requireActiveAdmin(): Promise<JWTPayload> {
+  const session = await requireActiveUser()
+  const user = await findUserById(session.sub)
+  if (!user || user.role !== 'admin') throw new Error('Acesso negado: apenas administradores')
+  return session
+}
+
 export async function createUser(data: {
   matricula: string
   nome: string

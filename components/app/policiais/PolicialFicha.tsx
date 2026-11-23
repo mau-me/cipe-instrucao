@@ -9,7 +9,9 @@ import { PolicialAcoes } from './PolicialAcoes'
 import { StatusParticipacaoBadge, ValidadeBadge } from '@/components/app/cursos/CursoBadges'
 import type { PolicialPlain } from '@/actions/policial-actions'
 import type { ParticipacaoPolicialItem } from '@/actions/turma-actions'
-import { AREA_OPTIONS, ESCOLARIDADE_OPTIONS, RESULTADO_TAF_OPTIONS, SEXO_OPTIONS } from '@/lib/domain'
+import type { AvaliacaoPlain } from '@/actions/avaliacao-actions'
+import { AvaliacoesPanel } from '@/components/app/avaliacoes/AvaliacoesPanel'
+import { AREA_OPTIONS, ESCOLARIDADE_OPTIONS, SEXO_OPTIONS, type TafIndice } from '@/lib/domain'
 import { formatCpf } from '@/lib/cpf'
 import { formatDate, optionLabel } from '@/lib/format'
 import type { TafStatus } from '@/lib/taf'
@@ -54,10 +56,18 @@ interface PolicialFichaProps {
   taf: TafStatus
   tafValidadeMeses: number
   participacoes: ParticipacaoPolicialItem[]
+  avaliacoes: AvaliacaoPlain[]
+  tafIndices: TafIndice[]
 }
 
-export function PolicialFicha({ policial, taf, tafValidadeMeses, participacoes }: PolicialFichaProps) {
-  const ultima = policial.ultimaAvaliacaoFisica
+export function PolicialFicha({
+  policial,
+  taf,
+  tafValidadeMeses,
+  participacoes,
+  avaliacoes,
+  tafIndices,
+}: PolicialFichaProps) {
   const saude = policial.saude ?? {}
   const temSaude = Object.values(saude).some(Boolean)
 
@@ -244,24 +254,14 @@ export function PolicialFicha({ policial, taf, tafValidadeMeses, participacoes }
         </TabsContent>
 
         <TabsContent value="taf" className="space-y-4 pt-2">
-          <Card>
-            <CardHeader>
-              <CardTitle>Última avaliação física</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {ultima ? (
-                <dl className="grid gap-4 sm:grid-cols-2">
-                  <Info label="Data" value={formatDate(ultima.data)} />
-                  <Info label="Resultado" value={optionLabel(RESULTADO_TAF_OPTIONS, ultima.resultado)} />
-                </dl>
-              ) : (
-                <p className="text-sm text-muted-foreground">Nenhuma avaliação física registrada.</p>
-              )}
-              <p className="text-xs text-muted-foreground">
-                O TAF é considerado em dia por {tafValidadeMeses} meses. O lançamento de avaliações chega na fase 3.
-              </p>
-            </CardContent>
-          </Card>
+          <AvaliacoesPanel
+            policialId={policial._id}
+            nomeGuerra={`${policial.patente} ${policial.nomeGuerra}`}
+            avaliacoes={avaliacoes}
+            indices={tafIndices}
+            taf={taf}
+            validadeMeses={tafValidadeMeses}
+          />
         </TabsContent>
 
         <TabsContent value="saude" className="space-y-4 pt-2">

@@ -75,8 +75,8 @@ ficam espalhadas:
 - **A permissão é validada no servidor** (Server Actions e route handlers), não só na interface.
   - `requireAuth()`: qualquer usuário logado.
   - `requireAdmin()`: só admin.
-- Rotas só de admin ficam em `ADMIN_PATHS` no `middleware.ts` (hoje `/usuarios`; incluir
-  `/configuracoes` e `/importar` quando forem criadas).
+- Rotas só de admin ficam em `ADMIN_PATHS` no `middleware.ts` (hoje `/usuarios` e `/configuracoes`;
+  incluir `/importar` quando for criada). Server Actions só de admin usam `requireActiveAdmin()`.
 
 ---
 
@@ -361,14 +361,30 @@ Cursos e instruções **não** terão importação: serão cadastrados manualmen
   com link para a turma. A lista de policiais mostra "Reciclagem vencida" quando a conclusão mais
   recente de algum curso com reciclagem já venceu.
 
-### 6.3 Avaliação física (🔮 P1, fase 3)
+### 6.3 Avaliação física (✅ P1, fase 3)
 - Lançar avaliação pela ficha do policial e em lote ("aplicação do TAF": data + lista de policiais,
   com uma linha por policial e uma coluna por índice ativo).
 - **Configurações do TAF** (`/configuracoes`, admin): validade em meses e lista de índices
   (adicionar, renomear rótulo/unidade, reordenar, ativar/desativar).
 - O painel mostra quem está com o TAF vencido.
 
-### 6.4 Painel com indicadores (🔮 P1, fase 3)
+**Implementação (fase 3):**
+- **Ficha, aba Avaliação física:** última avaliação em destaque (data, resultado, índices, avaliador)
+  e histórico, com lançar, editar e excluir. O formulário mostra os índices ativos e, ao editar, também
+  os desativados que já têm valor naquela avaliação.
+- **Aplicação do TAF** (`/avaliacoes`, também na barra inferior como "TAF"): data, tipo e avaliador
+  uma vez; policiais adicionados pelo seletor (busca e pelotão) ou pelo atalho "quem está sem TAF em
+  dia"; uma linha por policial com resultado e um campo por índice ativo; "marcar todos como".
+  Todas as linhas exigem resultado; índices em branco ficam sem valor.
+- A data da avaliação não pode ser no futuro. O servidor descarta chaves de índice que não existem
+  na configuração.
+- Criar, editar ou excluir recalcula `policiais.ultimaAvaliacaoFisica` (a mais recente por data).
+- **Configurações** (`/configuracoes`, admin): validade de 1 a 60 meses; índices com nome, unidade,
+  ativo e ordem (setas). A chave é gerada do nome na criação (`slug`, com sufixo se repetir) e nunca
+  muda. Índice salvo não é apagado, só desativado; nomes repetidos são recusados. Grava em
+  `audit_logs` com `entity: 'configuracao'` e `entityId: 'taf'`.
+
+### 6.4 Painel com indicadores (✅ P1, fase 3)
 - efetivo ativo e quantos estão afastados;
 - TAF vencido ou sem registro;
 - capacitações com reciclagem vencida ou vencendo em 60 dias;
@@ -376,6 +392,20 @@ Cursos e instruções **não** terão importação: serão cadastrados manualmen
 - cobertura por área (ex.: % do efetivo com APH válido).
 
 Cada indicador leva para a lista já filtrada.
+
+**Implementação (fase 3):**
+- `getIndicadoresAction()` (`actions/painel-actions.ts`), sempre calculado na hora.
+- TAF e reciclagem contam só o **efetivo ativo** (situação "ativo", ficha não arquivada), conforme a
+  regra 7.
+- Reciclagem: para cada policial e curso vale a conclusão mais recente (`lib/reciclagem.ts`, mesma
+  lógica do selo da lista). O painel mostra quantos policiais têm alguma vencida ou vencendo e uma
+  tabela com os cursos mais afetados.
+- Links: `/policiais?situacao=ativo&taf=vencido`, `...&taf=sem_registro`, `...&reciclagem=vencida`,
+  `...&reciclagem=vencendo`. A lista de policiais lê `situacao`, `taf`, `curso` e `reciclagem` da URL
+  e ganhou o filtro "Reciclagem".
+- Cobertura por área: áreas com curso ativo no catálogo; % do efetivo ativo com ao menos uma
+  capacitação não vencida em curso da área. Cada linha leva a `/cursos?area=<área>`.
+- Turmas: em andamento e as 5 próximas planejadas, com o número de participantes.
 
 ### 6.5 Relatórios e exportação (🔮 P2, fase 4)
 - CSV de policiais com filtros, participantes de uma turma e cursos por policial.
@@ -415,8 +445,9 @@ viaturas: o service worker em dev recarrega a página e apaga formulários.
 
 ## 8. Telas e navegação
 
-Menu lateral (desktop) e barra inferior (celular): **Painel**, **Policiais**, **Cursos e instruções**
-e, para admin, **Usuários** (só no menu lateral).
+Menu lateral (desktop): **Painel**, **Policiais**, **Cursos e instruções**, **Aplicação do TAF** e,
+para admin, **Usuários** e **Configurações do TAF**. Barra inferior (celular): Painel, Policiais,
+Cursos e TAF.
 
 ```
 Policiais (celular)               Ficha (celular)
@@ -447,14 +478,15 @@ Policiais (celular)               Ficha (celular)
 | Rota | Acesso | Fase |
 |---|---|---|
 | `/login` | público | ✅ |
-| `/` (painel) | logado | ✅ (indicadores: fase 3) |
+| `/` (painel com indicadores) | logado | ✅ |
 | `/policiais`, `/policiais/novo`, `/policiais/[id]`, `/policiais/[id]/editar` | logado | ✅ |
 | `/cursos`, `/cursos/novo`, `/cursos/[id]`, `/cursos/[id]/editar` | logado | ✅ |
 | `/cursos/[id]/turmas/nova`, `/cursos/[id]/turmas/[turmaId]`, `/cursos/[id]/turmas/[turmaId]/editar` | logado | ✅ |
+| `/avaliacoes` (aplicação do TAF em lote) | logado | ✅ |
 | `/relatorios` | logado | 4 |
 | `/usuarios` | admin | ✅ |
 | `/importar` | admin | 1b |
-| `/configuracoes` | admin | 3 |
+| `/configuracoes` | admin | ✅ |
 | `/auditoria` | admin | 4 |
 
 ### Server Actions
@@ -462,12 +494,12 @@ Policiais (celular)               Ficha (celular)
 |---|---|
 | `actions/auth-actions.ts` ✅ | `loginAction`, `setupPasswordAction`, `logoutAction`, `changePasswordAction`, `requestPasswordResetAction`, `createUserAction`, `updateUserAction`, `deleteUserAction`, `listUsersAction`, `adminClearUserPasswordAction` |
 | `actions/policial-actions.ts` ✅ | `listPoliciaisAction(filtros)`, `getPolicialAction(id)`, `listSugestoesAction()` (pelotões, funções e armamentos já usados), `createPolicialAction(formData)`, `updatePolicialAction(id, formData)` (a foto vai no mesmo `FormData`: `foto` ou `removerFoto=1`), `archivePolicialAction(id)`, `restorePolicialAction(id)`, `deletePolicialAction(id, matriculaConfirmacao)` |
-| `actions/avaliacao-actions.ts` | `listAvaliacoesAction(policialId)`, `createAvaliacaoAction`, `createAvaliacoesEmLoteAction`, `updateAvaliacaoAction`, `deleteAvaliacaoAction` |
+| `actions/avaliacao-actions.ts` ✅ | `listAvaliacoesAction(policialId)`, `createAvaliacaoAction(policialId, dados)`, `createAvaliacoesEmLoteAction(dados)`, `updateAvaliacaoAction(id, dados)`, `deleteAvaliacaoAction(id)` |
 | `actions/curso-actions.ts` ✅ | `listCursosAction(filtros)`, `listCursosOpcoesAction()`, `getCursoAction(id)` (curso, turmas e indicadores), `createCursoAction`, `updateCursoAction`, `setCursoAtivoAction`, `deleteOrDeactivateCursoAction` |
 | `actions/turma-actions.ts` ✅ | `getTurmaAction`, `sugerirCodigoTurmaAction`, `listPoliciaisOpcoesAction`, `createTurmaAction`, `updateTurmaAction`, `concluirTurmaAction(turmaId, dataFim?)`, `cancelarTurmaAction`, `reabrirTurmaAction`, `deleteTurmaAction(turmaId, codigoConfirmacao)`, `addParticipantesAction(turmaId, policialIds[])`, `updateParticipacoesAction(turmaId, linhas[])`, `removeParticipacaoAction`, `listParticipacoesPolicialAction(policialId)` |
 | `actions/importacao-actions.ts` | `previewImportacaoAction(formData)`, `confirmarImportacaoAction(previewId, modo)` (admin) |
-| `actions/config-actions.ts` | `getTafConfigAction()`, `updateTafConfigAction(dados)` (admin) |
-| `actions/painel-actions.ts` | `getIndicadoresAction()` |
+| `actions/config-actions.ts` ✅ | `getTafConfigAction()`, `updateTafConfigAction(dados)` (admin) |
+| `actions/painel-actions.ts` ✅ | `getIndicadoresAction()` |
 | `actions/audit-actions.ts` | `listAuditLogsAction(filtros)` (admin) |
 
 ### Route handlers
@@ -557,7 +589,7 @@ O plano gratuito do Atlas tem **512 MB por cluster**, agora **dividido com o sis
 | **1 ✅** | Fichas dos policiais: CRUD, foto, abas, arquivar/excluir, `/api/arquivos`, índices, auditoria | `actions/policial-actions.ts`, `lib/gridfs.ts`, `lib/audit.ts`, `app/(app)/policiais/**`, `components/app/Policial*` |
 | **1b** | Importação do efetivo por CSV (quando a planilha estiver disponível) | `actions/importacao-actions.ts`, `app/(app)/importar/**` |
 | **2 ✅** | Cursos, turmas, participações em lote, cursos na ficha | `actions/curso-actions.ts`, `actions/turma-actions.ts`, `app/(app)/cursos/**` |
-| **3** | Configuração do TAF, avaliação física (individual e em lote) e indicadores do painel | `actions/config-actions.ts`, `actions/avaliacao-actions.ts`, `actions/painel-actions.ts` |
+| **3 ✅** | Configuração do TAF, avaliação física (individual e em lote) e indicadores do painel | `actions/config-actions.ts`, `actions/avaliacao-actions.ts`, `actions/painel-actions.ts` |
 | **4** | Relatórios CSV, impressão de ficha/lista de presença, tela de auditoria | `app/(app)/relatorios`, `app/api/relatorios`, `app/(app)/auditoria` |
 | **5** | PWA, acesso do próprio policial à ficha (se decidido), melhorias | — |
 

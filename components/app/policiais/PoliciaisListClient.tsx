@@ -24,25 +24,40 @@ const TAF_FILTRO_OPTIONS = [
   { value: 'sem_registro', label: 'Sem TAF' },
 ] as const
 
+const RECICLAGEM_FILTRO_OPTIONS = [
+  { value: 'vencida', label: 'Vencida' },
+  { value: 'vencendo', label: 'Vencendo em 60 dias' },
+] as const
+
+type Reciclagem = 'vencida' | 'vencendo' | ''
+
+export type FiltrosIniciais = {
+  cursoId: string
+  situacao: Situacao | ''
+  taf: TafStatus | ''
+  reciclagem: Reciclagem
+}
+
 interface PoliciaisListClientProps {
   pelotoes: string[]
   cursos: { value: string; label: string }[]
-  cursoInicial: string
+  iniciais: FiltrosIniciais
 }
 
-export function PoliciaisListClient({ pelotoes, cursos, cursoInicial }: PoliciaisListClientProps) {
+export function PoliciaisListClient({ pelotoes, cursos, iniciais }: PoliciaisListClientProps) {
   const [q, setQ] = useState('')
-  const [situacao, setSituacao] = useState<Situacao | ''>('')
-  const [taf, setTaf] = useState<TafStatus | ''>('')
+  const [situacao, setSituacao] = useState<Situacao | ''>(iniciais.situacao)
+  const [taf, setTaf] = useState<TafStatus | ''>(iniciais.taf)
   const [pelotao, setPelotao] = useState('')
-  const [cursoId, setCursoId] = useState(cursoInicial)
+  const [cursoId, setCursoId] = useState(iniciais.cursoId)
+  const [reciclagem, setReciclagem] = useState<Reciclagem>(iniciais.reciclagem)
   const [arquivados, setArquivados] = useState(false)
   const [policiais, setPoliciais] = useState<PolicialListItem[]>([])
   const [loaded, setLoaded] = useState(false)
   const [pending, startTransition] = useTransition()
 
   useEffect(() => {
-    const filtros: PoliciaisFiltros = { q, situacao, taf, pelotao, cursoId, arquivados }
+    const filtros: PoliciaisFiltros = { q, situacao, taf, pelotao, cursoId, reciclagem, arquivados }
     const timer = setTimeout(() => {
       startTransition(async () => {
         const res = await listPoliciaisAction(filtros)
@@ -55,9 +70,9 @@ export function PoliciaisListClient({ pelotoes, cursos, cursoInicial }: Policiai
       })
     }, q ? 300 : 0)
     return () => clearTimeout(timer)
-  }, [q, situacao, taf, pelotao, cursoId, arquivados])
+  }, [q, situacao, taf, pelotao, cursoId, reciclagem, arquivados])
 
-  const temFiltro = !!(q || situacao || taf || pelotao || cursoId || arquivados)
+  const temFiltro = !!(q || situacao || taf || pelotao || cursoId || reciclagem || arquivados)
 
   return (
     <div className="mx-auto max-w-5xl space-y-5 py-2">
@@ -84,7 +99,7 @@ export function PoliciaisListClient({ pelotoes, cursos, cursoInicial }: Policiai
               aria-label="Buscar policial"
             />
           </div>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <div className="space-y-1.5">
               <Label htmlFor="filtro-situacao">Situação</Label>
               <FieldSelect
@@ -128,6 +143,16 @@ export function PoliciaisListClient({ pelotoes, cursos, cursoInicial }: Policiai
                 onValueChange={setCursoId}
                 options={cursos}
                 emptyLabel="Qualquer"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="filtro-reciclagem">Reciclagem</Label>
+              <FieldSelect
+                id="filtro-reciclagem"
+                value={reciclagem}
+                onValueChange={(value) => setReciclagem(value as Reciclagem)}
+                options={RECICLAGEM_FILTRO_OPTIONS}
+                emptyLabel="Todas"
               />
             </div>
           </div>

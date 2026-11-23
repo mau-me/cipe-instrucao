@@ -1,7 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { ObjectId, type Db, type Filter } from 'mongodb'
+import { ObjectId, type Filter } from 'mongodb'
 import { connectToDatabase } from '@/lib/mongodb'
 import { requireActiveUser } from '@/lib/auth'
 import { policialSchema } from '@/lib/validation'
@@ -10,6 +10,7 @@ import { getTafConfig } from '@/lib/config'
 import { tafStatus, type TafStatus } from '@/lib/taf'
 import { escapeRegExp } from '@/lib/utils'
 import { toPlain, isDuplicateKey } from '@/lib/serialize'
+import { reciclagensPorPolicial } from '@/lib/reciclagem'
 import { uploadFoto, deleteArquivo } from '@/lib/gridfs'
 import type { PolicialDoc, Situacao } from '@/lib/domain'
 
@@ -22,6 +23,7 @@ export type PoliciaisFiltros = {
   pelotao?: string
   taf?: TafStatus | ''
   cursoId?: string
+  reciclagem?: 'vencida' | 'vencendo' | ''
   arquivados?: boolean
 }
 
@@ -37,6 +39,7 @@ export type PolicialListItem = {
   arquivado: boolean
   taf: TafStatus
   reciclagensVencidas: number
+  reciclagensVencendo: number
 }
 
 export type PolicialPlain = Omit<
@@ -82,26 +85,6 @@ async function salvarFoto(file: File, policialId: ObjectId, matricula: string, b
     policialId,
     enviadoPor: by,
   })
-}
-
-async function reciclagensVencidasPorPolicial(db: Db, ids: ObjectId[]) {
-  if (ids.length === 0) return new Map<string, number>()
-  const rows = await db
-    .collection('participacoes')
-    .aggregate<{ _id: ObjectId; total: number }>([
-      { $match: { policialId: { $in: ids }, status: 'concluido' } },
-      {
-        $group: {
-          _id: { policialId: '$policialId', cursoId: '$cursoId' },
-          validoAte: { $max: '$validoAte' },
-          semValidade: { $max: { $eq: [{ $ifNull: ['$validoAte', null] }, null] } },
-        },
-      },
-      { $match: { semValidade: false, validoAte: { $lt: new Date() } } },
-      { $group: { _id: '$_id.policialId', total: { $sum: 1 } } },
-    ])
-    .toArray()
-  return new Map(rows.map((row) => [row._id.toString(), row.total]))
 }
 
 export async function listPoliciaisAction(filtros: PoliciaisFiltros = {}) {
@@ -154,7 +137,7 @@ export async function listPoliciaisAction(filtros: PoliciaisFiltros = {}) {
       .limit(1000)
       .toArray()
 
-    const vencidas = await reciclagensVencidasPorPolicial(db, docs.map((doc) => doc._id))
+    const reciclagens = await reciclagensPorPolicial(db, docs.map((doc) => doc._id))
 
     const policiais: PolicialListItem[] = docs
       .map((doc) => ({
@@ -168,9 +151,15 @@ export async function listPoliciaisAction(filtros: PoliciaisFiltros = {}) {
         fotoId: doc.fotoId?.toString(),
         arquivado: !!doc.arquivado,
         taf: tafStatus(doc.ultimaAvaliacaoFisica, config.validadeMeses),
-        reciclagensVencidas: vencidas.get(doc._id.toString()) ?? 0,
+        reciclagensVencidas: reciclagens.get(doc._id.toString())?.vencidas ?? 0,
+        reciclagensVencendo: reciclagens.get(doc._id.toString())?.vencendo ?? 0,
       }))
       .filter((item) => !filtros.taf || item.taf === filtros.taf)
+      .filter((item) => {
+        if (filtros.reciclagem === 'vencida') return item.reciclagensVencidas > 0
+        if (filtros.reciclagem === 'vencendo') return item.reciclagensVencendo > 0
+        return true
+      })
 
     return { success: true as const, policiais }
   } catch (error) {

@@ -3,6 +3,8 @@ import { onlyDigits, isValidCpf } from '@/lib/cpf'
 import {
   AREA_VALUES,
   ESCOLARIDADE_VALUES,
+  RESULTADO_TAF_VALUES,
+  TIPO_AVALIACAO_VALUES,
   SITUACAO_VALUES,
   STATUS_PARTICIPACAO_VALUES,
   STATUS_TURMA_VALUES,
@@ -246,3 +248,81 @@ export type CursoData = z.output<typeof cursoSchema>
 export type TurmaInput = z.input<typeof turmaSchema>
 export type TurmaData = z.output<typeof turmaSchema>
 export type ParticipacaoLinhaInput = z.input<typeof participacaoLinhaSchema>
+
+export const CHAVE_INDICE_REGEX = /^[a-z0-9_]{1,40}$/
+
+export const tafConfigSchema = z
+  .object({
+    validadeMeses: z
+      .number({ error: 'Informe a validade em meses' })
+      .int('Use um número inteiro')
+      .min(1, 'Mínimo 1 mês')
+      .max(60, 'Máximo 60 meses'),
+    indices: z
+      .array(
+        z.object({
+          chave: z
+            .string()
+            .optional()
+            .transform((value) => (value ? value : undefined))
+            .refine((value) => !value || CHAVE_INDICE_REGEX.test(value), 'Índice inválido'),
+          rotulo: z.string().trim().min(2, 'Informe o nome do índice').max(60),
+          unidade: z.string().trim().min(1, 'Informe a unidade').max(15),
+          ativo: z.boolean(),
+        })
+      )
+      .max(30, 'Máximo de 30 índices'),
+  })
+  .refine(
+    (value) => {
+      const rotulos = value.indices.map((indice) => indice.rotulo.toLowerCase())
+      return new Set(rotulos).size === rotulos.length
+    },
+    { message: 'Há dois índices com o mesmo nome', path: ['indices'] }
+  )
+
+const indiceValor = z
+  .union([z.number().min(0, 'Valor negativo').max(100000, 'Valor muito alto'), z.literal(''), z.null()])
+  .optional()
+
+const indicesSchema = z
+  .record(z.string().regex(CHAVE_INDICE_REGEX, 'Índice inválido'), indiceValor)
+  .default({})
+  .transform((value) =>
+    Object.fromEntries(
+      Object.entries(value).filter((entry): entry is [string, number] => typeof entry[1] === 'number')
+    )
+  )
+
+const dataAvaliacao = z
+  .string({ error: 'Informe a data' })
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Informe a data')
+  .transform((value) => new Date(`${value}T12:00:00.000Z`))
+  .refine((value) => value.getTime() <= Date.now() + 24 * 60 * 60 * 1000, 'A data não pode ser no futuro')
+
+export const avaliacaoSchema = z.object({
+  data: dataAvaliacao,
+  tipo: z.enum(TIPO_AVALIACAO_VALUES, 'Tipo obrigatório'),
+  resultado: z.enum(RESULTADO_TAF_VALUES, 'Informe o resultado'),
+  indices: indicesSchema,
+  conceito: optionalText(40),
+  avaliador: optionalText(120),
+  observacoes: optionalText(1000),
+})
+
+export const avaliacaoLinhaLoteSchema = z.object({
+  policialId: z.string().regex(/^[a-f0-9]{24}$/i, 'Policial inválido'),
+  resultado: z.enum(RESULTADO_TAF_VALUES, 'Informe o resultado de todos'),
+  indices: indicesSchema,
+  observacoes: optionalText(1000),
+})
+
+export const avaliacaoLoteSchema = z.object({
+  data: dataAvaliacao,
+  tipo: z.enum(TIPO_AVALIACAO_VALUES, 'Tipo obrigatório'),
+  avaliador: optionalText(120),
+  linhas: z.array(avaliacaoLinhaLoteSchema).min(1, 'Adicione ao menos um policial').max(500),
+})
+
+export type TafConfigData = z.output<typeof tafConfigSchema>
+export type AvaliacaoData = z.output<typeof avaliacaoSchema>

@@ -23,10 +23,10 @@ function resumoCurso(curso: CursoListItem) {
   return partes.join(' · ')
 }
 
-export function CursosListClient() {
+export function CursosListClient({ areaInicial = '' }: { areaInicial?: Area | '' }) {
   const [q, setQ] = useState('')
   const [tipo, setTipo] = useState<TipoCapacitacao | ''>('')
-  const [area, setArea] = useState<Area | ''>('')
+  const [area, setArea] = useState<Area | ''>(areaInicial)
   const [inativos, setInativos] = useState(false)
   const [cursos, setCursos] = useState<CursoListItem[]>([])
   const [loaded, setLoaded] = useState(false)

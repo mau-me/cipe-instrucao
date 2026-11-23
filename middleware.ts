@@ -10,7 +10,7 @@ if (!JWT_SECRET) {
 
 const secretKey = new TextEncoder().encode(JWT_SECRET)
 const SESSION_COOKIE = 'cipe_instrucao_session'
-const ADMIN_PATHS = ['/usuarios']
+const ADMIN_PATHS = ['/usuarios', '/configuracoes']
 
 interface JWTPayload {
   sub: string

@@ -7,7 +7,7 @@ export async function logAudit(
     by: string
     action: AuditLogDoc['action']
     entity: AuditLogDoc['entity']
-    entityId: ObjectId
+    entityId: ObjectId | string
     fields?: string[]
   }
 ) {
@@ -20,7 +20,7 @@ export async function logAuditMany(
     by: string
     action: AuditLogDoc['action']
     entity: AuditLogDoc['entity']
-    entityId: ObjectId
+    entityId: ObjectId | string
     fields?: string[]
   }[]
 ) {

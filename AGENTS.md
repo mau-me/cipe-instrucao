@@ -26,7 +26,8 @@ referência para qualquer funcionalidade nova.
 - Login por matrícula + senha (bcrypt), sessão JWT (`jose`) no cookie `cipe_instrucao_session`.
 - Papéis (`lib/roles.ts`): `admin` (gerencia usuários e vê auditoria) e `user` (todo o resto).
   Use `isAdmin()`. `requireAuth()`/`requireAdmin()` em `lib/jwt.ts` validam no servidor.
-- Rotas só de admin: `ADMIN_PATHS` em `middleware.ts` + guarda no layout da rota.
+- Rotas só de admin: `ADMIN_PATHS` em `middleware.ts` + guarda no layout da rota. Actions só de admin:
+  `requireActiveAdmin()` (`lib/auth.ts`).
 - Páginas logadas ficam em `app/(app)/`; o layout do grupo busca o usuário (`lib/session-user.ts`) e é
   `force-dynamic` (todas dependem da sessão; sem isso o build tenta pré-renderizar e loga erros).
 - Server Actions de domínio usam `requireActiveUser()` (`lib/auth.ts`): JWT + usuário ativo no banco.
@@ -71,6 +72,10 @@ referência para qualquer funcionalidade nova.
   cliente valida com o mesmo esquema antes, para mostrar erro por campo. Helpers em `lib/serialize.ts`.
 - Validade de capacitação: `lib/validade.ts` (`validoAte = dataConclusao + reciclagemMeses`, "vencendo"
   abaixo de 60 dias). Mudar `reciclagemMeses` de um curso recalcula as participações concluídas.
+  Situação de reciclagem por policial/curso: `lib/reciclagem.ts` (lista de policiais e painel).
+- Seleção de vários policiais (turmas, TAF em lote): `components/app/policiais/SeletorPoliciais.tsx`.
+- Avaliação física: toda mutação chama `recalcularUltimaAvaliacao()` para manter
+  `policiais.ultimaAvaliacaoFisica` em dia.
 - Toda mutação: sessão → Zod → grava (`createdBy/updatedBy`) → `audit_logs` → `revalidatePath`.
 - Ao criar ou alterar funcionalidade, atualizar `docs/ESPECIFICACAO.md` (status e fases).
 - Imagens com `<img>` (`images.unoptimized: true`).

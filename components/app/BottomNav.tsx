@@ -2,12 +2,13 @@
 
 import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
-import { LayoutDashboard, Users, GraduationCap } from 'lucide-react'
+import { LayoutDashboard, Users, GraduationCap, ClipboardCheck } from 'lucide-react'
 
 const navigation = [
   { name: 'Painel', href: '/', icon: LayoutDashboard },
   { name: 'Policiais', href: '/policiais', icon: Users },
   { name: 'Cursos', href: '/cursos', icon: GraduationCap },
+  { name: 'TAF', href: '/avaliacoes', icon: ClipboardCheck },
 ]
 
 export function BottomNav() {
@@ -15,7 +16,7 @@ export function BottomNav() {
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-40 border-t bg-card pb-[env(safe-area-inset-bottom)] lg:hidden">
-      <div className="grid grid-cols-3 h-16">
+      <div className="grid grid-cols-4 h-16">
         {navigation.map((item) => {
           const isActive = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href)
 
