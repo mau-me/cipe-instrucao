@@ -10,6 +10,7 @@ import { StatusParticipacaoBadge, ValidadeBadge } from '@/components/app/cursos/
 import type { PolicialPlain } from '@/actions/policial-actions'
 import type { ParticipacaoPolicialItem } from '@/actions/turma-actions'
 import type { AvaliacaoPlain } from '@/actions/avaliacao-actions'
+import type { CursoInteresseOpcao } from '@/actions/curso-interesse-actions'
 import { AvaliacoesPanel } from '@/components/app/avaliacoes/AvaliacoesPanel'
 import { AREA_OPTIONS, ESCOLARIDADE_OPTIONS, SEXO_OPTIONS, type TafIndice } from '@/lib/domain'
 import { formatCpf } from '@/lib/cpf'
@@ -58,6 +59,7 @@ interface PolicialFichaProps {
   participacoes: ParticipacaoPolicialItem[]
   avaliacoes: AvaliacaoPlain[]
   tafIndices: TafIndice[]
+  cursosInteresse: CursoInteresseOpcao[]
 }
 
 export function PolicialFicha({
@@ -67,7 +69,10 @@ export function PolicialFicha({
   participacoes,
   avaliacoes,
   tafIndices,
+  cursosInteresse,
 }: PolicialFichaProps) {
+  const catalogo = new Map(cursosInteresse.map((curso) => [curso._id, curso]))
+  const escolhidos = (policial.cursosInteresse ?? []).flatMap((id) => catalogo.get(id) ?? [])
   const saude = policial.saude ?? {}
   const temSaude = Object.values(saude).some(Boolean)
 
@@ -298,6 +303,31 @@ export function PolicialFicha({
         </TabsContent>
 
         <TabsContent value="interesses" className="space-y-4 pt-2">
+          <Card>
+            <CardHeader>
+              <CardTitle>Cursos de interesse</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {escolhidos.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Nenhum curso de interesse registrado.</p>
+              ) : (
+                <ol className="divide-y">
+                  {escolhidos.map((curso, indice) => (
+                    <li key={curso._id} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
+                      <span className="prefixo w-9 shrink-0 text-xl tabular-nums">{indice + 1}º</span>
+                      <div className="min-w-0 flex-1">
+                        <Link href={`/cursos/interesse/${curso._id}`} className="font-medium hover:underline">
+                          {curso.sigla ? `${curso.sigla} · ${curso.nome}` : curso.nome}
+                        </Link>
+                        <p className="text-sm text-muted-foreground">{curso.instituicao}</p>
+                      </div>
+                      {!curso.ativo && <Badge variant="outline">Inativo</Badge>}
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </CardContent>
+          </Card>
           <Card>
             <CardHeader>
               <CardTitle>Áreas de interesse</CardTitle>

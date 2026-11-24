@@ -13,6 +13,8 @@ import { FormField, FormSection } from '@/components/app/FormField'
 import { ChipToggleGroup } from '@/components/app/ChipToggleGroup'
 import { TagInput } from '@/components/app/TagInput'
 import { FotoPolicial } from './FotoPolicial'
+import { CursosInteresseEditor } from './CursosInteresseEditor'
+import type { CursoInteresseOpcao } from '@/actions/curso-interesse-actions'
 import { createPolicialAction, updatePolicialAction, type PolicialPlain } from '@/actions/policial-actions'
 import { PATENTE_OPTIONS, policialSchema } from '@/lib/validation'
 import {
@@ -65,6 +67,7 @@ type FormState = {
   interesses: Area[]
   instrutorAreas: Area[]
   cursosExternos: CursoExternoForm[]
+  cursosInteresse: string[]
   observacoes: string
 }
 
@@ -128,6 +131,7 @@ function fromPolicial(policial?: PolicialPlain): FormState {
       conclusao: toDateInput(curso.conclusao),
       certificadoNumero: curso.certificadoNumero ?? '',
     })),
+    cursosInteresse: policial?.cursosInteresse ?? [],
     observacoes: policial?.observacoes ?? '',
   }
 }
@@ -145,9 +149,10 @@ function toPayload(state: FormState) {
 interface PolicialFormProps {
   policial?: PolicialPlain
   sugestoes: { pelotoes: string[]; funcoes: string[]; armamentos: string[] }
+  cursosInteresseOpcoes: CursoInteresseOpcao[]
 }
 
-export function PolicialForm({ policial, sugestoes }: PolicialFormProps) {
+export function PolicialForm({ policial, sugestoes, cursosInteresseOpcoes }: PolicialFormProps) {
   const router = useRouter()
   const isEdit = !!policial
   const [form, setForm] = useState<FormState>(() => fromPolicial(policial))
@@ -603,6 +608,23 @@ export function PolicialForm({ policial, sugestoes }: PolicialFormProps) {
               onChange={(value) => set('instrutorAreas', value)}
             />
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Cursos de interesse</CardTitle>
+          <CardDescription>
+            Cursos da PMBA ou de outras instituições que ele quer fazer, do que mais quer (1º) ao que menos quer.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <CursosInteresseEditor
+            value={form.cursosInteresse}
+            onChange={(value) => set('cursosInteresse', value)}
+            opcoes={cursosInteresseOpcoes}
+            error={err('cursosInteresse')}
+          />
         </CardContent>
       </Card>
 

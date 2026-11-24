@@ -15,9 +15,11 @@ const INDEXES = {
     { key: { nomeGuerra: 1 } },
     { key: { situacao: 1, arquivado: 1 } },
     { key: { 'ultimaAvaliacaoFisica.data': 1 } },
+    { key: { cursosInteresse: 1 } },
   ],
   avaliacoes_fisicas: [{ key: { policialId: 1, data: -1 } }],
   cursos: [{ key: { nome: 1 } }],
+  cursos_interesse: [{ key: { ativo: 1, nome: 1 } }],
   turmas: [
     { key: { cursoId: 1, codigo: 1 }, options: { unique: true } },
     { key: { dataInicio: -1 } },

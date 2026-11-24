@@ -73,6 +73,10 @@ referência para qualquer funcionalidade nova.
 - Validade de capacitação: `lib/validade.ts` (`validoAte = dataConclusao + reciclagemMeses`, "vencendo"
   abaixo de 60 dias). Mudar `reciclagemMeses` de um curso recalcula as participações concluídas.
   Situação de reciclagem por policial/curso: `lib/reciclagem.ts` (lista de policiais e painel).
+- Cursos: `cursos` são os ministrados pela CIPE (turmas/participações); `cursos_interesse` é o catálogo
+  de cursos que o policial quer fazer (PMBA e outras instituições), referenciado e **ordenado** em
+  `policiais.cursosInteresse` (índice 0 = maior prioridade); `cursosExternos` são cursos já concluídos
+  fora; `interesses` são áreas genéricas.
 - Seleção de vários policiais (turmas, TAF em lote): `components/app/policiais/SeletorPoliciais.tsx`.
 - Avaliação física: toda mutação chama `recalcularUltimaAvaliacao()` para manter
   `policiais.ultimaAvaliacaoFisica` em dia.

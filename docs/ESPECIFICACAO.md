@@ -3,7 +3,8 @@
 > Documento de referência para construir o sistema. Descreve objetivo, perfis, dados, regras,
 > telas, arquitetura, identidade visual, segurança e o plano de implementação por fases.
 > Fases entregues: **0** (base, login e usuários), **1** (fichas dos policiais), **2** (cursos, turmas
-> e participações) e **3** (avaliação física, configurações do TAF e painel). O que já existe e o que
+> e participações) e **3** (avaliação física, configurações do TAF e painel), além dos **cursos de
+> interesse** ranqueados na ficha. O que já existe e o que
 > falta está resumido na [seção 13](#13-plano-de-implementação).
 
 ---
@@ -184,6 +185,7 @@ de opções (situação, áreas, tipos de capacitação etc.) também ficam lá.
 | Habilitações | `habilitacoes.cnhCategoria?`, `cnhValidade?`, `armamentos[]` (ex.: "Pistola .40", "Fuzil 5.56") | |
 | Interesses | `interesses[]` e `instrutorAreas[]` (lista `AREA_OPTIONS`) | áreas em que tem interesse e em que pode ser instrutor |
 | Cursos externos | `cursosExternos[] { id, nome, instituicao, cargaHoraria?, conclusao?, certificadoNumero? }` | cursos feitos fora da CIPE; certificado só pelo número de registro |
+| Cursos de interesse | `cursosInteresse?: ObjectId[]` (ids de `cursos_interesse`) | cursos que o policial **quer fazer**, em ordem de prioridade: o índice 0 é o que ele mais quer |
 | Avaliação física | `ultimaAvaliacaoFisica { avaliacaoId, data, resultado }` | cópia da mais recente, para listas e alertas |
 | Outros | `observacoes?`, `arquivado` | |
 | Auditoria | `createdAt`, `createdBy`, `updatedAt`, `updatedBy` | matrícula de quem alterou |
@@ -210,6 +212,12 @@ inapto, dispensado), `indices` (mapa `chave → valor numérico`, conforme os í
 `cargaHorariaPadrao?`, `ementa?`, `reciclagemMeses?` (validade da capacitação; vazio = não vence),
 `ativo`, auditoria.
 
+### 5.4b `cursos_interesse` — catálogo de cursos desejados
+`nome`, `sigla?`, `instituicao` (PMBA, PRF, Exército…), `ativo`, auditoria. Cursos da PMBA ou de
+outras instituições (PATAMO, COPES, COR, COPC…) que o policial pode escolher na ficha. Não confundir
+com `cursos` (ministrados pela CIPE, com turmas), com `cursosExternos` (já concluídos fora) nem com
+`interesses` (áreas genéricas). Admin e usuários mantêm o catálogo.
+
 ### 5.5 `turmas` — edições de um curso
 `cursoId`, `codigo` (ex.: `2026/01`, único por curso), `dataInicio`, `dataFim?`, `local?`,
 `cargaHoraria?` (padrão do curso), `instrutores[] { policialId?, nome }` (instrutor interno ou
@@ -225,7 +233,7 @@ armazenamento).
 
 ### 5.7 `audit_logs` — auditoria
 `at`, `by` (matrícula), `action` (create, update, archive, restore, delete, import), `entity`
-(inclui `configuracao` para mudanças no TAF),
+(inclui `configuracao` para mudanças no TAF e `curso_interesse` para o catálogo de cursos de interesse),
 `entityId`, `fields?` (nomes dos campos alterados, **sem os valores**, para não duplicar dado sensível).
 
 ### 5.8 GridFS — bucket `arquivos`
@@ -260,9 +268,10 @@ Documento único `{ _id: 'taf' }`, editado pelo admin:
 | Coleção | Índice |
 |---|---|
 | `users` | `{ matricula: 1 }` único |
-| `policiais` | `{ matricula: 1 }` único; `{ nomeGuerra: 1 }`; `{ situacao: 1, arquivado: 1 }`; `{ 'ultimaAvaliacaoFisica.data': 1 }` |
+| `policiais` | `{ matricula: 1 }` único; `{ nomeGuerra: 1 }`; `{ situacao: 1, arquivado: 1 }`; `{ 'ultimaAvaliacaoFisica.data': 1 }`; `{ cursosInteresse: 1 }` |
 | `avaliacoes_fisicas` | `{ policialId: 1, data: -1 }` |
 | `cursos` | `{ nome: 1 }` |
+| `cursos_interesse` | `{ ativo: 1, nome: 1 }` |
 | `turmas` | `{ cursoId: 1, codigo: 1 }` único; `{ dataInicio: -1 }` |
 | `participacoes` | `{ turmaId: 1, policialId: 1 }` único; `{ policialId: 1 }`; `{ cursoId: 1, validoAte: 1 }` |
 | `audit_logs` | `{ entity: 1, entityId: 1, at: -1 }` |
@@ -288,7 +297,8 @@ iniciais de Policiais e Cursos.
   - cards no celular e tabela no desktop, com foto, patente + nome de guerra, matrícula, situação e
     selos de TAF e de reciclagem vencida (fase 2).
 - **Cadastro e edição** (`/policiais/novo`, `/policiais/[id]/editar`):
-  - formulário em seções (Identificação, Funcional, Contato, Saúde, Habilitações, Interesses, Observações);
+  - formulário em seções (Identificação, Funcional, Contato, Saúde, Habilitações, Interesses, Cursos de
+    interesse, Cursos externos, Observações);
   - foto pela câmera ou galeria, com compressão (`compressImage` em `lib/utils.ts`).
 - **Ficha** (`/policiais/[id]`), com cabeçalho (foto, patente, nome de guerra, matrícula, situação)
   e abas:
@@ -296,7 +306,7 @@ iniciais de Policiais e Cursos.
   - **Cursos:** participações em turmas da CIPE + cursos externos, com status, carga horária e validade.
   - **Avaliação física:** histórico e a última em destaque.
   - **Saúde:** plano e restrições (dado sensível).
-  - **Interesses:** áreas de interesse e de instrutoria.
+  - **Interesses:** cursos de interesse em ordem de prioridade, áreas de interesse e de instrutoria.
 - **Arquivar/restaurar** (sai das listas, mas mantém o histórico) e **excluir** (confirmação digitando
   a matrícula; apaga foto, avaliações e participações).
 
@@ -362,6 +372,20 @@ Cursos e instruções **não** terão importação: serão cadastrados manualmen
 - **Ficha do policial:** a aba Cursos lista as participações (status, conclusão, validade, certificado),
   com link para a turma. A lista de policiais mostra "Reciclagem vencida" quando a conclusão mais
   recente de algum curso com reciclagem já venceu.
+
+### 6.2b Cursos de interesse (✅)
+- **Na ficha** (formulário, seção "Cursos de interesse"): escolher cursos do catálogo e ordená-los do
+  que o policial mais quer fazer (1º) ao que menos quer, com botões subir/descer/remover. Sem limite
+  de quantidade. "Cadastrar curso no catálogo" abre um diálogo e já adiciona o curso novo ao final.
+- **Na aba Interesses** da ficha: a lista numerada, com link para o curso.
+- **Catálogo e demanda** (`/cursos/interesse`, alternância no topo de `/cursos`): busca, cadastro e,
+  por curso, quantos policiais escolheram, quantos o puseram em 1º e a posição média (fichas
+  arquivadas não contam).
+- **Curso** (`/cursos/interesse/[id]`): os policiais que o escolheram, ordenados pela posição, com
+  link para a ficha; editar, desativar/reativar e excluir.
+- Sem escolhas, o curso pode ser excluído; escolhido por alguma ficha, só desativado. Curso inativo
+  some do seletor, mas continua nas fichas que já o têm (selo "Inativo").
+- Ao salvar a ficha, ids que não existem mais no catálogo são descartados, mantendo a ordem.
 
 ### 6.3 Avaliação física (✅ P1, fase 3)
 - Lançar avaliação pela ficha do policial e em lote ("aplicação do TAF": data + lista de policiais,
@@ -484,6 +508,7 @@ Policiais (celular)               Ficha (celular)
 | `/policiais`, `/policiais/novo`, `/policiais/[id]`, `/policiais/[id]/editar` | logado | ✅ |
 | `/cursos`, `/cursos/novo`, `/cursos/[id]`, `/cursos/[id]/editar` | logado | ✅ |
 | `/cursos/[id]/turmas/nova`, `/cursos/[id]/turmas/[turmaId]`, `/cursos/[id]/turmas/[turmaId]/editar` | logado | ✅ |
+| `/cursos/interesse`, `/cursos/interesse/[id]` (cursos de interesse e demanda) | logado | ✅ |
 | `/avaliacoes` (aplicação do TAF em lote) | logado | ✅ |
 | `/relatorios` | logado | 4 |
 | `/usuarios` | admin | ✅ |
@@ -498,6 +523,7 @@ Policiais (celular)               Ficha (celular)
 | `actions/policial-actions.ts` ✅ | `listPoliciaisAction(filtros)`, `getPolicialAction(id)`, `listSugestoesAction()` (pelotões, funções e armamentos já usados), `createPolicialAction(formData)`, `updatePolicialAction(id, formData)` (a foto vai no mesmo `FormData`: `foto` ou `removerFoto=1`), `archivePolicialAction(id)`, `restorePolicialAction(id)`, `deletePolicialAction(id, matriculaConfirmacao)` |
 | `actions/avaliacao-actions.ts` ✅ | `listAvaliacoesAction(policialId)`, `createAvaliacaoAction(policialId, dados)`, `createAvaliacoesEmLoteAction(dados)`, `updateAvaliacaoAction(id, dados)`, `deleteAvaliacaoAction(id)` |
 | `actions/curso-actions.ts` ✅ | `listCursosAction(filtros)`, `listCursosOpcoesAction()`, `getCursoAction(id)` (curso, turmas e indicadores), `createCursoAction`, `updateCursoAction`, `setCursoAtivoAction`, `deleteOrDeactivateCursoAction` |
+| `actions/curso-interesse-actions.ts` ✅ | `listCursosInteresseAction()` (catálogo com demanda), `listCursosInteresseOpcoesAction()`, `getCursoInteresseAction(id)` (curso e interessados), `createCursoInteresseAction`, `updateCursoInteresseAction`, `setCursoInteresseAtivoAction`, `deleteOrDeactivateCursoInteresseAction` |
 | `actions/turma-actions.ts` ✅ | `getTurmaAction`, `sugerirCodigoTurmaAction`, `listPoliciaisOpcoesAction`, `createTurmaAction`, `updateTurmaAction`, `concluirTurmaAction(turmaId, dataFim?)`, `cancelarTurmaAction`, `reabrirTurmaAction`, `deleteTurmaAction(turmaId, codigoConfirmacao)`, `addParticipantesAction(turmaId, policialIds[])`, `updateParticipacoesAction(turmaId, linhas[])`, `removeParticipacaoAction`, `listParticipacoesPolicialAction(policialId)` |
 | `actions/importacao-actions.ts` | `previewImportacaoAction(formData)`, `confirmarImportacaoAction(previewId, modo)` (admin) |
 | `actions/config-actions.ts` ✅ | `getTafConfigAction()`, `updateTafConfigAction(dados)` (admin) |
@@ -585,12 +611,13 @@ O plano gratuito do Atlas tem **512 MB por cluster**, agora **dividido com o sis
 
 ## 13. Plano de implementação
 
-### Situação em 23/11/2026
+### Situação em 24/11/2026
 
 **Pronto (fases 0 a 3):**
 - Login por matrícula, primeiro acesso, troca e redefinição de senha; gestão de usuários (admin).
 - Fichas dos policiais com foto protegida, abas, arquivar/restaurar e exclusão confirmada.
 - Catálogo de cursos, turmas, inscrição em lote, lançamento rápido, conclusão e validade (reciclagem).
+- Cursos de interesse (PMBA e outras instituições) ranqueados na ficha, com catálogo e demanda por curso.
 - Avaliação física pela ficha e em lote, com validade e índices configuráveis pelo admin.
 - Painel com indicadores do efetivo ativo, com links para as listas filtradas.
 - Auditoria gravada em todas as mutações (ainda sem tela de consulta).
@@ -667,4 +694,5 @@ Respostas às questões levantadas antes da fase 1 (20/11/2026):
 | Certificados | Registrar **só o número de registro**; PDFs não são armazenados | 5.2, 5.6, 5.8, 12 |
 | Planilhas | O efetivo será importado por planilha mais tarde; cursos e instruções serão lançados manualmente | 6.1b, fase 1b |
 | Pelotões/equipes | Texto livre | 5.2 |
+| Cursos de interesse (24/11/2026) | Catálogo próprio mantido por admin e usuários (nome, sigla, instituição); ranking sem limite; demanda por curso em `/cursos/interesse` | 5.2, 5.4b, 6.2b |
 | Policiais como usuários | Fora do escopo inicial; pode ser adicionado depois (matrícula compatível com `users`) | 1, 5.2, fase 5 |

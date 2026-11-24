@@ -1,7 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { ObjectId, type Filter } from 'mongodb'
+import { ObjectId, type Db, type Filter } from 'mongodb'
 import { connectToDatabase } from '@/lib/mongodb'
 import { requireActiveUser } from '@/lib/auth'
 import { policialSchema } from '@/lib/validation'
@@ -44,9 +44,10 @@ export type PolicialListItem = {
 
 export type PolicialPlain = Omit<
   PolicialDoc,
-  '_id' | 'fotoId' | 'ultimaAvaliacaoFisica' | 'cursosExternos'
+  '_id' | 'fotoId' | 'ultimaAvaliacaoFisica' | 'cursosExternos' | 'cursosInteresse'
 > & {
   _id: string
+  cursosInteresse: string[]
   fotoId?: string
   ultimaAvaliacaoFisica?: { avaliacaoId: string; data: string; resultado: string }
   cursosExternos: (Omit<PolicialDoc['cursosExternos'][number], 'conclusao'> & { conclusao?: string })[]
@@ -75,6 +76,15 @@ function getFoto(formData: FormData): { file?: File; error?: string } {
     return { error: `A foto excede ${MAX_PHOTO_SIZE / 1024 / 1024} MB` }
   }
   return { file }
+}
+
+async function resolverCursosInteresse(db: Db, ids: string[]) {
+  if (ids.length === 0) return []
+  const existentes = await db
+    .collection('cursos_interesse')
+    .distinct('_id', { _id: { $in: ids.map((id) => new ObjectId(id)) } })
+  const validos = new Set(existentes.map((id: ObjectId) => id.toString()))
+  return ids.filter((id) => validos.has(id)).map((id) => new ObjectId(id))
 }
 
 async function salvarFoto(file: File, policialId: ObjectId, matricula: string, by: string) {
@@ -178,7 +188,7 @@ export async function getPolicialAction(id: string) {
     const config = await getTafConfig(db)
     return {
       success: true as const,
-      policial: toPlain<PolicialPlain>(doc),
+      policial: { ...toPlain<PolicialPlain>(doc), cursosInteresse: (doc.cursosInteresse ?? []).map(String) },
       taf: tafStatus(doc.ultimaAvaliacaoFisica, config.validadeMeses),
       tafValidadeMeses: config.validadeMeses,
     }
@@ -220,6 +230,7 @@ export async function createPolicialAction(formData: FormData) {
     const existing = await collection.findOne({ matricula: parsed.data.matricula }, { projection: { _id: 1 } })
     if (existing) return { error: 'Já existe uma ficha com essa matrícula' }
 
+    const cursosInteresse = await resolverCursosInteresse(db, parsed.data.cursosInteresse)
     const now = new Date()
     const _id = new ObjectId()
     let fotoId: ObjectId | undefined
@@ -229,6 +240,7 @@ export async function createPolicialAction(formData: FormData) {
       await collection.insertOne({
         _id,
         ...parsed.data,
+        cursosInteresse,
         ...(fotoId ? { fotoId } : {}),
         arquivado: false,
         createdAt: now,
@@ -281,6 +293,7 @@ export async function updatePolicialAction(id: string, formData: FormData) {
 
     const set: Record<string, unknown> = {
       ...parsed.data,
+      cursosInteresse: await resolverCursosInteresse(db, parsed.data.cursosInteresse),
       updatedAt: new Date(),
       updatedBy: session.matricula,
     }

@@ -164,6 +164,7 @@ export interface PolicialDoc extends Auditoria {
   interesses: Area[]
   instrutorAreas: Area[]
   cursosExternos: CursoExterno[]
+  cursosInteresse?: ObjectId[]
   ultimaAvaliacaoFisica?: {
     avaliacaoId: ObjectId
     data: Date
@@ -194,6 +195,14 @@ export interface CursoDoc extends Auditoria {
   cargaHorariaPadrao?: number
   ementa?: string
   reciclagemMeses?: number
+  ativo: boolean
+}
+
+export interface CursoInteresseDoc extends Auditoria {
+  _id: ObjectId
+  nome: string
+  sigla?: string
+  instituicao: string
   ativo: boolean
 }
 
@@ -230,7 +239,7 @@ export interface AuditLogDoc {
   at: Date
   by: string
   action: 'create' | 'update' | 'archive' | 'restore' | 'delete' | 'import'
-  entity: 'policial' | 'avaliacao' | 'curso' | 'turma' | 'participacao' | 'usuario' | 'foto' | 'configuracao'
+  entity: 'policial' | 'avaliacao' | 'curso' | 'turma' | 'participacao' | 'usuario' | 'foto' | 'configuracao' | 'curso_interesse'
   entityId: ObjectId | string
   fields?: string[]
 }

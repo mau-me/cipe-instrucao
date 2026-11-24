@@ -3,14 +3,16 @@ import { getPolicialAction } from '@/actions/policial-actions'
 import { listParticipacoesPolicialAction } from '@/actions/turma-actions'
 import { listAvaliacoesAction } from '@/actions/avaliacao-actions'
 import { getTafConfigAction } from '@/actions/config-actions'
+import { listCursosInteresseOpcoesAction } from '@/actions/curso-interesse-actions'
 import { PolicialFicha } from '@/components/app/policiais/PolicialFicha'
 
 export default async function PolicialPage({ params }: { params: { id: string } }) {
-  const [res, participacoes, avaliacoes, config] = await Promise.all([
+  const [res, participacoes, avaliacoes, config, cursosInteresse] = await Promise.all([
     getPolicialAction(params.id),
     listParticipacoesPolicialAction(params.id),
     listAvaliacoesAction(params.id),
     getTafConfigAction(),
+    listCursosInteresseOpcoesAction(),
   ])
   if ('error' in res) notFound()
   return (
@@ -21,6 +23,7 @@ export default async function PolicialPage({ params }: { params: { id: string } 
       participacoes={participacoes}
       avaliacoes={avaliacoes}
       tafIndices={config.indices}
+      cursosInteresse={cursosInteresse}
     />
   )
 }

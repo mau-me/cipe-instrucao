@@ -164,6 +164,11 @@ export const policialSchema = z.object({
   interesses: z.array(z.enum(AREA_VALUES)).max(20).default([]),
   instrutorAreas: z.array(z.enum(AREA_VALUES)).max(20).default([]),
   cursosExternos: z.array(cursoExternoSchema).max(100).default([]),
+  cursosInteresse: z
+    .array(z.string().regex(/^[a-f0-9]{24}$/i, 'Curso de interesse inválido'))
+    .max(200, 'Máximo de 200 cursos de interesse')
+    .refine((ids) => new Set(ids).size === ids.length, 'Há curso de interesse repetido')
+    .default([]),
   observacoes: optionalText(2000),
 })
 
@@ -186,6 +191,14 @@ const requiredDate = z
   .string({ error: 'Data obrigatória' })
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Data obrigatória')
   .transform((value) => new Date(`${value}T12:00:00.000Z`))
+
+export const cursoInteresseSchema = z.object({
+  nome: z.string().trim().min(2, 'Informe o nome do curso').max(150),
+  sigla: optionalText(20).transform((value) => value?.toUpperCase()),
+  instituicao: z.string().trim().min(2, 'Informe a instituição').max(120),
+})
+
+export type CursoInteresseData = z.output<typeof cursoInteresseSchema>
 
 export const cursoSchema = z.object({
   nome: z.string().trim().min(3, 'Informe o nome do curso').max(150),

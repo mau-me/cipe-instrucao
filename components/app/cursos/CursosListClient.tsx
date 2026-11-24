@@ -12,6 +12,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { FieldSelect } from '@/components/app/FieldSelect'
 import { PageHeader } from '@/components/app/PageHeader'
 import { InativoBadge, TipoBadge } from './CursoBadges'
+import { CursosAbas } from './CursosAbas'
 import { listCursosAction, type CursoListItem, type CursosFiltros } from '@/actions/curso-actions'
 import { AREA_OPTIONS, TIPO_CAPACITACAO_OPTIONS, type Area, type TipoCapacitacao } from '@/lib/domain'
 import { formatDate, optionLabel } from '@/lib/format'
@@ -52,6 +53,7 @@ export function CursosListClient({ areaInicial = '' }: { areaInicial?: Area | ''
 
   return (
     <div className="mx-auto max-w-5xl space-y-5 py-2">
+      <CursosAbas ativa="cipe" />
       <PageHeader
         title="Cursos e instruções"
         description="Capacitações ministradas pela CIPE"
