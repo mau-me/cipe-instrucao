@@ -125,6 +125,16 @@ export interface ContatoEmergencia {
 
 export const MAX_CONTATOS_EMERGENCIA = 3
 
+export interface CursoSugerido {
+  id: string
+  nome: string
+  sigla?: string
+  instituicao: string
+}
+
+export const MAX_CURSOS_SUGERIDOS = 5
+export const SUGERIDO_PREFIXO = 'sugerido:'
+
 export interface PolicialDoc extends Auditoria {
   _id: ObjectId
   matricula: string

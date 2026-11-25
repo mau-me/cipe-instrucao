@@ -6,7 +6,7 @@ import { connectToDatabase } from '@/lib/mongodb'
 import { requireActiveUser } from '@/lib/auth'
 import { cursoInteresseSchema, type CursoInteresseData } from '@/lib/validation'
 import { logAudit } from '@/lib/audit'
-import { escapeRegExp } from '@/lib/utils'
+import { cursoInteresseDuplicado } from '@/lib/curso-interesse'
 import { firstIssue } from '@/lib/serialize'
 import type { CursoInteresseDoc, PolicialDoc, Situacao } from '@/lib/domain'
 
@@ -53,15 +53,7 @@ function revalidar(id?: string) {
 }
 
 async function duplicado(db: Db, data: CursoInteresseData, ignorar?: ObjectId) {
-  const doc = await db.collection<CursoInteresseDoc>(COLECAO).findOne(
-    {
-      nome: { $regex: `^${escapeRegExp(data.nome)}$`, $options: 'i' },
-      instituicao: { $regex: `^${escapeRegExp(data.instituicao)}$`, $options: 'i' },
-      ...(ignorar ? { _id: { $ne: ignorar } } : {}),
-    },
-    { projection: { _id: 1 } }
-  )
-  return !!doc
+  return !!(await cursoInteresseDuplicado(db, data, ignorar))
 }
 
 export async function listCursosInteresseAction() {

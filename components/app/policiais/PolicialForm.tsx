@@ -17,8 +17,10 @@ import { CursosInteresseEditor } from './CursosInteresseEditor'
 import type { CursoInteresseOpcao } from '@/actions/curso-interesse-actions'
 import { createPolicialAction, updatePolicialAction, type FichaInicial } from '@/actions/policial-actions'
 import { aprovarPreCadastroAction, enviarPreCadastroAction } from '@/actions/pre-cadastro-actions'
-import { PATENTE_OPTIONS, policialSchema } from '@/lib/validation'
+import { PATENTE_OPTIONS, policialSchema, preCadastroSchema } from '@/lib/validation'
+import { rotuloCursoInteresse } from '@/components/app/cursos/curso-interesse'
 import {
+  type CursoSugerido,
   ESCOLARIDADE_OPTIONS,
   MAX_CONTATOS_EMERGENCIA,
   SEXO_OPTIONS,
@@ -31,6 +33,7 @@ import { toDateInput, toMonthInput } from '@/lib/format'
 
 type CursoExternoForm = {
   id: string
+  origem: string
   nome: string
   instituicao: string
   cargaHoraria: string
@@ -74,18 +77,34 @@ type FormState = {
   habilitacoes: { cnhCategoria: string; cnhValidade: string; armamentos: string[] }
   cursosExternos: CursoExternoForm[]
   cursosInteresse: string[]
+  cursosSugeridos: CursoSugerido[]
   observacoes: string
 }
 
 const PATENTE_ITEMS = PATENTE_OPTIONS.map((value) => ({ value, label: value }))
 const TIPO_SANGUINEO_ITEMS = TIPO_SANGUINEO_OPTIONS.map((value) => ({ value, label: value }))
 const MES_ATUAL = new Date().toISOString().slice(0, 7)
+const ORIGEM_OUTRO = 'outro'
+
+type CursoCatalogo = Pick<CursoInteresseOpcao, '_id' | 'nome' | 'sigla' | 'instituicao'>
+
+function nomeDoCatalogo(curso: CursoCatalogo) {
+  return curso.sigla ? `${curso.sigla} · ${curso.nome}` : curso.nome
+}
+
+function origemDoCurso(curso: { nome: string; instituicao: string }, catalogo: CursoCatalogo[]) {
+  const mesmo = (a: string, b: string) => a.trim().toLocaleLowerCase('pt-BR') === b.trim().toLocaleLowerCase('pt-BR')
+  const encontrado = catalogo.find(
+    (opcao) => mesmo(nomeDoCatalogo(opcao), curso.nome) && mesmo(opcao.instituicao, curso.instituicao)
+  )
+  return encontrado?._id ?? ORIGEM_OUTRO
+}
 
 function novoId() {
   return Math.random().toString(36).slice(2, 10)
 }
 
-function fromPolicial(policial?: FichaInicial): FormState {
+function fromPolicial(policial: FichaInicial | undefined, catalogo: CursoCatalogo[]): FormState {
   return {
     matricula: policial?.matricula ?? '',
     nomeCompleto: policial?.nomeCompleto ?? '',
@@ -127,6 +146,7 @@ function fromPolicial(policial?: FichaInicial): FormState {
     },
     cursosExternos: (policial?.cursosExternos ?? []).map((curso) => ({
       id: curso.id,
+      origem: origemDoCurso(curso, catalogo),
       nome: curso.nome,
       instituicao: curso.instituicao,
       cargaHoraria: curso.cargaHoraria ? String(curso.cargaHoraria) : '',
@@ -134,15 +154,19 @@ function fromPolicial(policial?: FichaInicial): FormState {
       certificadoNumero: curso.certificadoNumero ?? '',
     })),
     cursosInteresse: policial?.cursosInteresse ?? [],
+    cursosSugeridos: policial?.cursosSugeridos ?? [],
     observacoes: policial?.observacoes ?? '',
   }
 }
 
-function toPayload(state: FormState) {
+function toPayload(state: FormState, comSugestoes: boolean) {
+  const { cursosSugeridos, ...resto } = state
   return {
-    ...state,
-    cursosExternos: state.cursosExternos.map((curso) => ({
+    ...resto,
+    ...(comSugestoes ? { cursosSugeridos } : {}),
+    cursosExternos: state.cursosExternos.map(({ origem, ...curso }) => ({
       ...curso,
+      nome: origem ? curso.nome : '',
       cargaHoraria: curso.cargaHoraria ? Number(curso.cargaHoraria) : '',
     })),
   }
@@ -164,7 +188,7 @@ export function PolicialForm({ policial, sugestoes, cursosInteresseOpcoes, varia
   const [aceite, setAceite] = useState(false)
   const [enviado, setEnviado] = useState(false)
   const iscaRef = useRef<HTMLInputElement>(null)
-  const [form, setForm] = useState<FormState>(() => fromPolicial(policial))
+  const [form, setForm] = useState<FormState>(() => fromPolicial(policial, cursosInteresseOpcoes.filter((opcao) => opcao.ativo)))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [fotoFile, setFotoFile] = useState<File | null>(null)
   const [fotoPreview, setFotoPreview] = useState<string | undefined>()
@@ -193,6 +217,25 @@ export function PolicialForm({ policial, sugestoes, cursosInteresseOpcoes, varia
       'cursosExternos',
       form.cursosExternos.map((curso) => (curso.id === id ? { ...curso, [field]: value } : curso))
     )
+
+  const catalogoAtivo = cursosInteresseOpcoes.filter((opcao) => opcao.ativo)
+  const opcoesCursoRealizado = [
+    ...catalogoAtivo.map((opcao) => ({ value: opcao._id, label: rotuloCursoInteresse(opcao) })),
+    { value: ORIGEM_OUTRO, label: 'Outro curso (não listado)' },
+  ]
+
+  const escolherOrigem = (id: string, origem: string) => {
+    const opcao = cursosInteresseOpcoes.find((item) => item._id === origem)
+    set(
+      'cursosExternos',
+      form.cursosExternos.map((curso) => {
+        if (curso.id !== id) return curso
+        if (opcao) return { ...curso, origem, nome: nomeDoCatalogo(opcao), instituicao: opcao.instituicao }
+        if (curso.origem && curso.origem !== ORIGEM_OUTRO) return { ...curso, origem, nome: '', instituicao: '' }
+        return { ...curso, origem }
+      })
+    )
+  }
 
   const updateContato = (id: string, field: keyof ContatoEmergenciaForm, value: string) =>
     set(
@@ -228,8 +271,8 @@ export function PolicialForm({ policial, sugestoes, cursosInteresseOpcoes, varia
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault()
-    const payload = toPayload(form)
-    const parsed = policialSchema.safeParse(payload)
+    const payload = toPayload(form, !!variante)
+    const parsed = (variante ? preCadastroSchema : policialSchema).safeParse(payload)
     if (!parsed.success) {
       const next: Record<string, string> = {}
       for (const issue of parsed.error.issues) {
@@ -337,6 +380,7 @@ export function PolicialForm({ policial, sugestoes, cursosInteresseOpcoes, varia
                 Remover foto
               </Button>
             )}
+            <p className="text-sm font-medium">Foto Fardado com Uniforme C4, Sem Cobertura e Sem Colete</p>
             <p className="text-xs text-muted-foreground">A foto é reduzida automaticamente antes de enviar.</p>
           </div>
         </CardContent>
@@ -716,7 +760,8 @@ export function PolicialForm({ policial, sugestoes, cursosInteresseOpcoes, varia
         <CardHeader>
           <CardTitle>Cursos já realizados</CardTitle>
           <CardDescription>
-            Cursos que o policial já concluiu na PMBA ou em outras instituições. Os da CIPE entram pelas turmas.
+            Cursos que o policial já concluiu na PMBA ou em outras instituições. Escolha da lista ou, se não
+            encontrar, use &quot;Outro curso&quot;. Os da CIPE entram pelas turmas.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -724,28 +769,52 @@ export function PolicialForm({ policial, sugestoes, cursosInteresseOpcoes, varia
             <div key={curso.id} className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2">
               <FormField
                 label="Curso"
-                htmlFor={`curso-${curso.id}-nome`}
-                error={err(`cursosExternos.${index}.nome`)}
+                htmlFor={`curso-${curso.id}-origem`}
+                error={curso.origem ? undefined : err(`cursosExternos.${index}.nome`)}
                 className="sm:col-span-2"
               >
-                <Input
-                  id={`curso-${curso.id}-nome`}
-                  value={curso.nome}
-                  onChange={(event) => updateCurso(curso.id, 'nome', event.target.value)}
+                <FieldSelect
+                  id={`curso-${curso.id}-origem`}
+                  value={curso.origem}
+                  onValueChange={(origem) => escolherOrigem(curso.id, origem)}
+                  options={opcoesCursoRealizado}
+                  emptyLabel="Escolha um curso"
                 />
               </FormField>
-              <FormField
-                label="Instituição"
-                htmlFor={`curso-${curso.id}-instituicao`}
-                error={err(`cursosExternos.${index}.instituicao`)}
-                className="sm:col-span-2"
-              >
-                <Input
-                  id={`curso-${curso.id}-instituicao`}
-                  value={curso.instituicao}
-                  onChange={(event) => updateCurso(curso.id, 'instituicao', event.target.value)}
-                />
-              </FormField>
+              {curso.origem === ORIGEM_OUTRO ? (
+                <>
+                  <FormField
+                    label="Nome do curso"
+                    htmlFor={`curso-${curso.id}-nome`}
+                    error={err(`cursosExternos.${index}.nome`)}
+                    className="sm:col-span-2"
+                  >
+                    <Input
+                      id={`curso-${curso.id}-nome`}
+                      value={curso.nome}
+                      onChange={(event) => updateCurso(curso.id, 'nome', event.target.value)}
+                    />
+                  </FormField>
+                  <FormField
+                    label="Instituição"
+                    htmlFor={`curso-${curso.id}-instituicao`}
+                    error={err(`cursosExternos.${index}.instituicao`)}
+                    className="sm:col-span-2"
+                  >
+                    <Input
+                      id={`curso-${curso.id}-instituicao`}
+                      value={curso.instituicao}
+                      onChange={(event) => updateCurso(curso.id, 'instituicao', event.target.value)}
+                    />
+                  </FormField>
+                </>
+              ) : (
+                curso.origem && (
+                  <p className="text-sm text-muted-foreground sm:col-span-2">
+                    {curso.nome} · {curso.instituicao}
+                  </p>
+                )
+              )}
               <FormField
                 label="Carga horária (h)"
                 htmlFor={`curso-${curso.id}-ch`}
@@ -799,7 +868,15 @@ export function PolicialForm({ policial, sugestoes, cursosInteresseOpcoes, varia
             onClick={() =>
               set('cursosExternos', [
                 ...form.cursosExternos,
-                { id: novoId(), nome: '', instituicao: '', cargaHoraria: '', conclusao: '', certificadoNumero: '' },
+                {
+                  id: novoId(),
+                  origem: '',
+                  nome: '',
+                  instituicao: '',
+                  cargaHoraria: '',
+                  conclusao: '',
+                  certificadoNumero: '',
+                },
               ])
             }
           >
@@ -823,6 +900,9 @@ export function PolicialForm({ policial, sugestoes, cursosInteresseOpcoes, varia
             opcoes={cursosInteresseOpcoes}
             error={err('cursosInteresse')}
             permitirCadastro={!publico}
+            sugeridos={form.cursosSugeridos}
+            onSugeridosChange={(value) => set('cursosSugeridos', value)}
+            modoSugestao={publico ? 'enviar' : variante?.tipo === 'aprovacao' ? 'validar' : undefined}
           />
         </CardContent>
       </Card>

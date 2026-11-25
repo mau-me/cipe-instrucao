@@ -6,21 +6,23 @@ import { revalidatePath } from 'next/cache'
 import { ObjectId } from 'mongodb'
 import { connectToDatabase } from '@/lib/mongodb'
 import { requireActiveUser } from '@/lib/auth'
-import { policialSchema } from '@/lib/validation'
+import { preCadastroSchema } from '@/lib/validation'
 import { logAudit } from '@/lib/audit'
 import { getCadastroPublicoConfig } from '@/lib/config'
 import { mesmoCodigo } from '@/lib/cadastro-publico'
 import { deleteArquivo, vincularFotoAoPolicial } from '@/lib/gridfs'
 import { toPlain, isDuplicateKey } from '@/lib/serialize'
 import {
+  criarCursosSugeridos,
   getFoto,
   inserirPolicial,
   matriculaEmUso,
-  resolverCursosInteresse,
+  resolverEscolhasPreCadastro,
   salvarFoto,
+  substituirSugeridos,
   type PreCadastroDoc,
 } from '@/lib/policial-ficha'
-import { CADASTRO_POR_IP_HORA, MAX_PRE_CADASTROS_PENDENTES } from '@/lib/domain'
+import { CADASTRO_POR_IP_HORA, MAX_PRE_CADASTROS_PENDENTES, SUGERIDO_PREFIXO } from '@/lib/domain'
 import type { FichaInicial } from '@/actions/policial-actions'
 
 const COLECAO = 'pre_cadastros'
@@ -34,6 +36,7 @@ export type PreCadastroListItem = {
   nomeCompleto: string
   patente: string
   fotoId?: string
+  sugeridos: number
   createdAt: string
 }
 
@@ -47,7 +50,7 @@ function parseDados(formData: FormData) {
   const raw = formData.get('dados')
   if (typeof raw !== 'string') return { error: 'Dados do formulário ausentes' } as const
   try {
-    const parsed = policialSchema.safeParse(JSON.parse(raw))
+    const parsed = preCadastroSchema.safeParse(JSON.parse(raw))
     if (!parsed.success) return { error: parsed.error.issues[0]?.message || 'Dados inválidos' } as const
     return { data: parsed.data } as const
   } catch {
@@ -96,14 +99,20 @@ export async function enviarPreCadastroAction(codigo: string, formData: FormData
     if (await matriculaEmUso(db, parsed.data.matricula)) return { error: MATRICULA_EM_USO }
 
     const _id = new ObjectId()
-    const cursosInteresse = await resolverCursosInteresse(db, parsed.data.cursosInteresse, true)
+    const cursosInteresse = await resolverEscolhasPreCadastro(db, parsed.data.cursosInteresse)
     let fotoId: ObjectId | undefined
     if (foto.file) fotoId = await salvarFoto(foto.file, { preCadastroId: _id }, parsed.data.matricula, ENVIADO_POR)
 
     try {
       await collection.insertOne({
         _id,
-        dados: { ...parsed.data, cursosInteresse: cursosInteresse.map(String) },
+        dados: {
+          ...parsed.data,
+          cursosInteresse,
+          cursosSugeridos: parsed.data.cursosSugeridos.filter((curso) =>
+            cursosInteresse.includes(`${SUGERIDO_PREFIXO}${curso.id}`)
+          ),
+        },
         ...(fotoId ? { fotoId } : {}),
         ...(ipHash ? { ipHash } : {}),
         createdAt: new Date(),
@@ -137,6 +146,7 @@ export async function listPreCadastrosAction(): Promise<PreCadastroListItem[]> {
       nomeCompleto: doc.dados.nomeCompleto,
       patente: doc.dados.patente,
       fotoId: doc.fotoId?.toString(),
+      sugeridos: doc.dados.cursosSugeridos?.length ?? 0,
       createdAt: doc.createdAt.toISOString(),
     }))
   } catch (error) {
@@ -166,7 +176,12 @@ export async function getPreCadastroAction(id: string) {
     const preCadastro: PreCadastroPlain = {
       _id: doc._id.toString(),
       createdAt: doc.createdAt.toISOString(),
-      ficha: { ...toPlain<FichaInicial>(doc.dados), _id: doc._id.toString(), fotoId: doc.fotoId?.toString() },
+      ficha: {
+        ...toPlain<FichaInicial>(doc.dados),
+        cursosSugeridos: doc.dados.cursosSugeridos ?? [],
+        _id: doc._id.toString(),
+        fotoId: doc.fotoId?.toString(),
+      },
     }
     return { success: true as const, preCadastro }
   } catch (error) {
@@ -194,6 +209,10 @@ export async function aprovarPreCadastroAction(id: string, formData: FormData) {
     if (emUso === 'policial') return { error: 'Já existe uma ficha com essa matrícula' }
     if (emUso === 'pre_cadastro') return { error: 'Há outro pré-cadastro pendente com essa matrícula' }
 
+    const { cursosSugeridos, ...dados } = parsed.data
+    const sugeridos = await criarCursosSugeridos(db, cursosSugeridos, session.matricula)
+    const ficha = { ...dados, cursosInteresse: substituirSugeridos(dados.cursosInteresse, sugeridos) }
+
     const _id = new ObjectId()
     const manterFotoEnviada = !foto.file && !removerFoto && !!preCadastro.fotoId
     const novaFotoId = foto.file
@@ -202,7 +221,7 @@ export async function aprovarPreCadastroAction(id: string, formData: FormData) {
     const fotoId = manterFotoEnviada ? preCadastro.fotoId : novaFotoId
 
     try {
-      await inserirPolicial(db, parsed.data, { _id, fotoId, by: session.matricula })
+      await inserirPolicial(db, ficha, { _id, fotoId, by: session.matricula })
     } catch (insertError) {
       await deleteArquivo(novaFotoId)
       if (isDuplicateKey(insertError)) return { error: 'Já existe uma ficha com essa matrícula' }
@@ -216,6 +235,7 @@ export async function aprovarPreCadastroAction(id: string, formData: FormData) {
     await logAudit(db, { by: session.matricula, action: 'approve', entity: 'pre_cadastro', entityId: preCadastroId })
     await logAudit(db, { by: session.matricula, action: 'create', entity: 'policial', entityId: _id })
     revalidatePath('/policiais')
+    if (sugeridos.size) revalidatePath('/cursos/interesse')
     revalidatePath('/policiais/pre-cadastros')
     revalidatePath('/')
     return { success: true as const, id: _id.toString() }

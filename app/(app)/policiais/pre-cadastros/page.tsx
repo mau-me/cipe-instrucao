@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { ArrowLeft, ChevronRight, Inbox } from 'lucide-react'
 import { Card } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
 import { PageHeader } from '@/components/app/PageHeader'
 import { EmptyState } from '@/components/app/EmptyState'
 import { FotoPolicial } from '@/components/app/policiais/FotoPolicial'
@@ -46,6 +47,11 @@ export default async function PreCadastrosPage() {
                     <p className="truncate text-sm text-muted-foreground">
                       Matrícula {item.matricula} · enviado em {formatDate(item.createdAt)}
                     </p>
+                    {item.sugeridos > 0 && (
+                      <Badge variant="outline" className="mt-1 border-brand/60 text-brand">
+                        {item.sugeridos === 1 ? '1 curso sugerido' : `${item.sugeridos} cursos sugeridos`}
+                      </Badge>
+                    )}
                   </div>
                   <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
                 </Link>

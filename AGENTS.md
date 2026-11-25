@@ -88,6 +88,9 @@ referência para qualquer funcionalidade nova.
 - Avaliação física: toda mutação chama `recalcularUltimaAvaliacao()` para manter
   `policiais.ultimaAvaliacaoFisica` em dia.
 - `PolicialForm` tem `variante` `publico` (envio sem login) e `aprovacao` (revisão de pré-cadastro).
+  Com variante, valida com `preCadastroSchema`: `cursosSugeridos` (cursos fora do catálogo, referenciados
+  como `sugerido:<id>` em `cursosInteresse`) só existem no pré-cadastro e viram `cursos_interesse` na
+  aprovação (`criarCursosSugeridos` em `lib/policial-ficha.ts`). Fichas oficiais só têm ids do catálogo.
 - Toda mutação: sessão → Zod → grava (`createdBy/updatedBy`) → `audit_logs` → `revalidatePath`.
 - Ao criar ou alterar funcionalidade, atualizar `docs/ESPECIFICACAO.md` (status e fases).
 - Imagens com `<img>` (`images.unoptimized: true`).

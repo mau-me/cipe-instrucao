@@ -187,7 +187,7 @@ de opções (situação, áreas, tipos de capacitação etc.) também ficam lá.
 | Formação | `formacao.escolaridade?`, `formacao.cursoSuperior?` | |
 | Saúde | `saude.planoOperadora?`, `planoNome?`, `planoCarteira?`, `planoValidade?`, `alergias?`, `restricoes?` | **dado sensível** (ver seção 11) |
 | Habilitações | `habilitacoes.cnhCategoria?`, `cnhValidade?`, `armamentos[]` (ex.: "Pistola .40", "Fuzil 5.56") | |
-| Cursos externos | `cursosExternos[] { id, nome, instituicao, cargaHoraria?, conclusao?, certificadoNumero? }` | cursos **já realizados** fora da CIPE (PMBA ou outras instituições); certificado só pelo número de registro |
+| Cursos externos | `cursosExternos[] { id, nome, instituicao, cargaHoraria?, conclusao?, certificadoNumero? }` | cursos **já realizados** fora da CIPE (PMBA ou outras instituições); certificado só pelo número de registro. No formulário, o curso é escolhido do catálogo `cursos_interesse` (nome e instituição copiados; demais campos opcionais) ou digitado em "Outro curso (não listado)" |
 | Cursos de interesse | `cursosInteresse?: ObjectId[]` (ids de `cursos_interesse`) | cursos que o policial **quer fazer**, em ordem de prioridade: o índice 0 é o que ele mais quer |
 | Avaliação física | `ultimaAvaliacaoFisica { avaliacaoId, data, resultado }` | cópia da mais recente, para listas e alertas |
 | Outros | `observacoes?`, `arquivado` | |
@@ -246,7 +246,10 @@ Guarda **apenas fotos de policiais**.
 aprovado passa a apontar para o `policialId` (`vincularFotoAoPolicial`); a de um rejeitado é apagada.
 
 ### 5.8b `pre_cadastros` — fichas enviadas pelo link público
-`{ _id, dados (mesmo formato validado de `policialSchema`), fotoId?, ipHash?, createdAt }`.
+`{ _id, dados (validado por `preCadastroSchema`), fotoId?, ipHash?, createdAt }`.
+`preCadastroSchema` é o `policialSchema` com `dados.cursosSugeridos[] { id, nome, sigla?, instituicao }`
+(até `MAX_CURSOS_SUGERIDOS` = 5): cursos de interesse que o policial sugeriu por não estarem no catálogo.
+Em `dados.cursosInteresse` eles aparecem, na posição escolhida, como `sugerido:<id>`.
 `ipHash` = SHA-256 do IP + `JWT_SECRET` (limite de envios sem guardar o IP); fica vazio quando o
 servidor não informa o IP. O documento é
 **apagado** ao aprovar (vira ficha em `policiais`) ou rejeitar; o histórico fica em `audit_logs`.
@@ -314,7 +317,10 @@ iniciais de Policiais e Cursos.
   - formulário em seções (Identificação, Funcional com nivelamento na CIPE, Contato, Contatos de
     emergência (até 3), Formação, Saúde, Habilitações, Cursos já realizados, Cursos de interesse,
     Observações);
-  - foto pela câmera ou galeria, com compressão (`compressImage` em `lib/utils.ts`).
+  - foto pela câmera ou galeria, com compressão (`compressImage` em `lib/utils.ts`) e a orientação
+    "Foto Fardado com Uniforme C4, Sem Cobertura e Sem Colete";
+  - em Cursos já realizados, cada curso é escolhido do catálogo de cursos de interesse ou como
+    "Outro curso (não listado)", com nome e instituição digitados.
 - **Ficha** (`/policiais/[id]`), com cabeçalho (foto, patente, nome de guerra, matrícula, situação)
   e abas:
   - **Dados:** identificação, funcional (com nivelamento), contato, contatos de emergência, formação,
@@ -340,7 +346,8 @@ iniciais de Policiais e Cursos.
   `/cadastro/<codigo>` com botão de copiar e permite **gerar um novo link** (o anterior para na hora).
 - **Formulário público** (`/cadastro/[codigo]`, sem login): o mesmo `PolicialForm` em modo `publico`,
   com todas as seções da ficha; o catálogo de cursos de interesse mostra só os ativos e sem a opção de
-  cadastrar curso; sem sugestões de pelotão/função/armamento; declaração obrigatória de veracidade e
+  cadastrar curso, mas com **"Meu curso não está na lista"** (até 5 sugestões, que entram no ranking
+  com o selo "Sugerido · aguarda validação"); sem sugestões de pelotão/função/armamento; declaração obrigatória de veracidade e
   autorização; ao enviar, mostra "Ficha enviada!". Link errado ou desligado → "Link indisponível".
 - **Proteções do envio** (`enviarPreCadastroAction`): link ativo e código conferido em tempo
   constante; campo-isca (honeypot) escondido; Zod; foto com o mesmo limite da ficha; até
@@ -350,6 +357,10 @@ iniciais de Policiais e Cursos.
 - **Revisão** (`/policiais/pre-cadastros`, logado): lista dos pendentes (também sinalizada em
   Policiais e no Painel). Em `/policiais/pre-cadastros/[id]` o formulário vem preenchido, pode ser
   corrigido e **"Aprovar e criar ficha"** cria a ficha (com a foto); **"Rejeitar"** apaga dados e foto.
+  Cursos sugeridos aparecem com o selo "Novo · entra no catálogo ao aprovar" e podem ser editados,
+  removidos ou trocados por um curso existente; ao aprovar, cada um entra no catálogo `cursos_interesse`
+  (ou reaproveita um curso com mesmo nome e instituição) e a ficha guarda o id na mesma posição. Ao
+  rejeitar, nada entra no catálogo. A lista sinaliza os pré-cadastros com cursos sugeridos.
   Criar ficha manual com matrícula que tem pré-cadastro pendente é recusado (revise o pré-cadastro).
 
 ### 6.1b Importação do efetivo (🔮 P1, logo após a fase 1)
@@ -737,5 +748,6 @@ Respostas às questões levantadas antes da fase 1 (20/11/2026):
 | Pelotões/equipes | Texto livre | 5.2 |
 | Cursos de interesse (24/11/2026) | Catálogo próprio mantido por admin e usuários (nome, sigla, instituição); ranking sem limite; demanda por curso em `/cursos/interesse` | 5.2, 5.4b, 6.2b |
 | Ajustes na ficha (25/11/2026) | Até 3 contatos de emergência; mês/ano de nivelamento na CIPE; "Cursos já realizados" antes dos cursos de interesse; áreas de interesse e de instrutoria removidas (campos apagados ao salvar a ficha) | 5.2, 6.1 |
+| Ficha: cursos e foto (25/11/2026) | Orientação da foto (fardado com uniforme C4, sem cobertura e sem colete); cursos já realizados escolhidos do catálogo de cursos de interesse ou digitados; no link público o policial sugere cursos de interesse fora do catálogo, validados na aprovação do pré-cadastro | 5.2, 5.8b, 6.1c |
 | Cadastro público (25/11/2026) | Link com código gerido pelo admin; envio vira **pré-cadastro** revisado antes de virar ficha; o policial preenche todas as seções; matrícula existente é recusada com aviso | 6.1c, 5.8b, 11 |
 | Policiais como usuários | Fora do escopo inicial; pode ser adicionado depois (matrícula compatível com `users`) | 1, 5.2, fase 5 |

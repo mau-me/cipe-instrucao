@@ -13,7 +13,7 @@ import { toPlain, isDuplicateKey } from '@/lib/serialize'
 import { reciclagensPorPolicial } from '@/lib/reciclagem'
 import { deleteArquivo } from '@/lib/gridfs'
 import { getFoto, inserirPolicial, matriculaEmUso, resolverCursosInteresse, salvarFoto } from '@/lib/policial-ficha'
-import type { ContatoEmergencia, PolicialDoc, Situacao } from '@/lib/domain'
+import type { ContatoEmergencia, CursoSugerido, PolicialDoc, Situacao } from '@/lib/domain'
 
 const CAMPOS_LEGADOS = ['contatoEmergencia', 'interesses', 'instrutorAreas'] as const
 
@@ -63,7 +63,7 @@ export type PolicialPlain = Omit<
 export type FichaInicial = Omit<
   PolicialPlain,
   'arquivado' | 'ultimaAvaliacaoFisica' | 'createdAt' | 'createdBy' | 'updatedAt' | 'updatedBy'
->
+> & { cursosSugeridos?: CursoSugerido[] }
 
 function parseDados(formData: FormData) {
   const raw = formData.get('dados')

@@ -3,6 +3,8 @@ import { onlyDigits, isValidCpf } from '@/lib/cpf'
 import {
   AREA_VALUES,
   MAX_CONTATOS_EMERGENCIA,
+  MAX_CURSOS_SUGERIDOS,
+  SUGERIDO_PREFIXO,
   ESCOLARIDADE_VALUES,
   RESULTADO_TAF_VALUES,
   TIPO_AVALIACAO_VALUES,
@@ -210,6 +212,41 @@ export const cursoInteresseSchema = z.object({
 })
 
 export type CursoInteresseData = z.output<typeof cursoInteresseSchema>
+
+export const cursoSugeridoSchema = cursoInteresseSchema.extend({
+  id: z.string().regex(/^[a-z0-9]{6,12}$/, 'Curso sugerido inválido'),
+})
+
+const ESCOLHA_PRE_CADASTRO = new RegExp(`^([a-f0-9]{24}|${SUGERIDO_PREFIXO}[a-z0-9]{6,12})$`, 'i')
+
+export const preCadastroSchema = policialSchema
+  .extend({
+    cursosInteresse: z
+      .array(z.string().regex(ESCOLHA_PRE_CADASTRO, 'Curso de interesse inválido'))
+      .max(200, 'Máximo de 200 cursos de interesse')
+      .refine((ids) => new Set(ids).size === ids.length, 'Há curso de interesse repetido')
+      .default([]),
+    cursosSugeridos: z
+      .array(cursoSugeridoSchema)
+      .max(MAX_CURSOS_SUGERIDOS, `Sugira no máximo ${MAX_CURSOS_SUGERIDOS} cursos`)
+      .default([]),
+  })
+  .superRefine((data, ctx) => {
+    const ids = new Set(data.cursosSugeridos.map((curso) => curso.id))
+    data.cursosInteresse.forEach((escolha, index) => {
+      if (escolha.startsWith(SUGERIDO_PREFIXO) && !ids.has(escolha.slice(SUGERIDO_PREFIXO.length))) {
+        ctx.addIssue({ code: 'custom', path: ['cursosInteresse', index], message: 'Curso sugerido não encontrado' })
+      }
+    })
+  })
+  .transform((data) => ({
+    ...data,
+    cursosSugeridos: data.cursosSugeridos.filter((curso) =>
+      data.cursosInteresse.includes(`${SUGERIDO_PREFIXO}${curso.id}`)
+    ),
+  }))
+
+export type PreCadastroData = z.output<typeof preCadastroSchema>
 
 export const cursoSchema = z.object({
   nome: z.string().trim().min(3, 'Informe o nome do curso').max(150),
