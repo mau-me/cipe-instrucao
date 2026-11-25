@@ -246,8 +246,9 @@ Guarda **apenas fotos de policiais**.
 aprovado passa a apontar para o `policialId` (`vincularFotoAoPolicial`); a de um rejeitado é apagada.
 
 ### 5.8b `pre_cadastros` — fichas enviadas pelo link público
-`{ _id, dados (mesmo formato validado de `policialSchema`), fotoId?, ipHash, createdAt }`.
-`ipHash` = SHA-256 do IP + `JWT_SECRET` (limite de envios sem guardar o IP). O documento é
+`{ _id, dados (mesmo formato validado de `policialSchema`), fotoId?, ipHash?, createdAt }`.
+`ipHash` = SHA-256 do IP + `JWT_SECRET` (limite de envios sem guardar o IP); fica vazio quando o
+servidor não informa o IP. O documento é
 **apagado** ao aprovar (vira ficha em `policiais`) ou rejeitar; o histórico fica em `audit_logs`.
 
 ### 5.9 `configuracoes` — parâmetros ajustáveis
@@ -343,7 +344,8 @@ iniciais de Policiais e Cursos.
   autorização; ao enviar, mostra "Ficha enviada!". Link errado ou desligado → "Link indisponível".
 - **Proteções do envio** (`enviarPreCadastroAction`): link ativo e código conferido em tempo
   constante; campo-isca (honeypot) escondido; Zod; foto com o mesmo limite da ficha; até
-  `CADASTRO_POR_IP_HORA` (5) envios por IP por hora e no máximo `MAX_PRE_CADASTROS_PENDENTES` (300)
+  `CADASTRO_POR_IP_HORA` (30) envios por IP por hora (folga para um pelotão preencher na mesma rede;
+  sem IP identificável o limite não se aplica, para não somar todos os envios num só) e no máximo `MAX_PRE_CADASTROS_PENDENTES` (300)
   pendentes; matrícula que já tem ficha ou pré-cadastro é recusada com mensagem genérica.
 - **Revisão** (`/policiais/pre-cadastros`, logado): lista dos pendentes (também sinalizada em
   Policiais e no Painel). Em `/policiais/pre-cadastros/[id]` o formulário vem preenchido, pode ser

@@ -6,7 +6,7 @@ export interface PreCadastroDoc {
   _id: ObjectId
   dados: PolicialData
   fotoId?: ObjectId
-  ipHash: string
+  ipHash?: string
   createdAt: Date
 }
 

@@ -273,7 +273,7 @@ export interface CadastroPublicoConfigDoc {
 
 export const CADASTRO_PUBLICO_PADRAO: CadastroPublicoConfigDoc = { _id: 'cadastro_publico', ativo: false }
 
-export const CADASTRO_POR_IP_HORA = 5
+export const CADASTRO_POR_IP_HORA = 30
 export const MAX_PRE_CADASTROS_PENDENTES = 300
 
 export const TAF_CONFIG_PADRAO: TafConfigDoc = {

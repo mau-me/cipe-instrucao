@@ -56,7 +56,8 @@ function parseDados(formData: FormData) {
 }
 
 function hashIp() {
-  const ip = headers().get('x-forwarded-for')?.split(',')[0]?.trim() || headers().get('x-real-ip') || 'desconhecido'
+  const ip = headers().get('x-forwarded-for')?.split(',')[0]?.trim() || headers().get('x-real-ip')?.trim()
+  if (!ip) return undefined
   return createHash('sha256').update(`${ip}:${process.env.JWT_SECRET}`).digest('hex')
 }
 
@@ -80,7 +81,9 @@ export async function enviarPreCadastroAction(codigo: string, formData: FormData
     const collection = db.collection<PreCadastroDoc>(COLECAO)
     const ipHash = hashIp()
     const [recentes, pendentes] = await Promise.all([
-      collection.countDocuments({ ipHash, createdAt: { $gte: new Date(Date.now() - 60 * 60 * 1000) } }),
+      ipHash
+        ? collection.countDocuments({ ipHash, createdAt: { $gte: new Date(Date.now() - 60 * 60 * 1000) } })
+        : 0,
       collection.estimatedDocumentCount(),
     ])
     if (recentes >= CADASTRO_POR_IP_HORA) {
@@ -102,7 +105,7 @@ export async function enviarPreCadastroAction(codigo: string, formData: FormData
         _id,
         dados: { ...parsed.data, cursosInteresse: cursosInteresse.map(String) },
         ...(fotoId ? { fotoId } : {}),
-        ipHash,
+        ...(ipHash ? { ipHash } : {}),
         createdAt: new Date(),
       })
     } catch (insertError) {
