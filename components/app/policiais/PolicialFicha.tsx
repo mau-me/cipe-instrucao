@@ -12,9 +12,9 @@ import type { ParticipacaoPolicialItem } from '@/actions/turma-actions'
 import type { AvaliacaoPlain } from '@/actions/avaliacao-actions'
 import type { CursoInteresseOpcao } from '@/actions/curso-interesse-actions'
 import { AvaliacoesPanel } from '@/components/app/avaliacoes/AvaliacoesPanel'
-import { AREA_OPTIONS, ESCOLARIDADE_OPTIONS, SEXO_OPTIONS, type TafIndice } from '@/lib/domain'
+import { ESCOLARIDADE_OPTIONS, SEXO_OPTIONS, type TafIndice } from '@/lib/domain'
 import { formatCpf } from '@/lib/cpf'
-import { formatDate, optionLabel } from '@/lib/format'
+import { formatDate, formatMesAno, optionLabel } from '@/lib/format'
 import type { TafStatus } from '@/lib/taf'
 
 function Info({ label, value }: { label: string; value?: string | number | null }) {
@@ -39,19 +39,6 @@ function Bloco({ title, children }: { title: string; children: React.ReactNode }
   )
 }
 
-function Areas({ values, vazio }: { values: string[]; vazio: string }) {
-  if (values.length === 0) return <p className="text-sm text-muted-foreground">{vazio}</p>
-  return (
-    <ul className="flex flex-wrap gap-2">
-      {values.map((value) => (
-        <li key={value}>
-          <Badge variant="secondary">{optionLabel(AREA_OPTIONS, value)}</Badge>
-        </li>
-      ))}
-    </ul>
-  )
-}
-
 interface PolicialFichaProps {
   policial: PolicialPlain
   taf: TafStatus
@@ -73,6 +60,7 @@ export function PolicialFicha({
 }: PolicialFichaProps) {
   const catalogo = new Map(cursosInteresse.map((curso) => [curso._id, curso]))
   const escolhidos = (policial.cursosInteresse ?? []).flatMap((id) => catalogo.get(id) ?? [])
+  const contatos = policial.contatosEmergencia ?? []
   const saude = policial.saude ?? {}
   const temSaude = Object.values(saude).some(Boolean)
 
@@ -132,6 +120,10 @@ export function PolicialFicha({
             <Info label="Função" value={policial.funcao} />
             <Info label="Inclusão na PMBA" value={formatDate(policial.dataInclusaoPmba)} />
             <Info label="Apresentação na CIPE" value={formatDate(policial.dataApresentacaoCipe)} />
+            <Info
+              label="Nivelamento na CIPE"
+              value={policial.nivelamentoCipe ? formatMesAno(policial.nivelamentoCipe) : 'Não nivelado'}
+            />
           </Bloco>
           <Bloco title="Contato">
             <Info label="Telefone" value={policial.contato?.telefone} />
@@ -139,11 +131,39 @@ export function PolicialFicha({
             <Info label="Cidade" value={policial.contato?.cidade} />
             <Info label="Bairro" value={policial.contato?.bairro} />
           </Bloco>
-          <Bloco title="Contato de emergência">
-            <Info label="Nome" value={policial.contatoEmergencia?.nome} />
-            <Info label="Parentesco" value={policial.contatoEmergencia?.parentesco} />
-            <Info label="Telefone" value={policial.contatoEmergencia?.telefone} />
-          </Bloco>
+          <Card>
+            <CardHeader>
+              <CardTitle>Contatos de emergência</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {contatos.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Nenhum contato de emergência registrado.</p>
+              ) : (
+                <ol className="divide-y">
+                  {contatos.map((contato, indice) => (
+                    <li key={indice} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+                      <span className="prefixo w-9 shrink-0 text-xl tabular-nums">{indice + 1}º</span>
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <p className="font-medium">
+                          {contato.nome || '—'}
+                          {contato.parentesco && (
+                            <span className="font-normal text-muted-foreground"> · {contato.parentesco}</span>
+                          )}
+                        </p>
+                        {contato.telefone ? (
+                          <a href={`tel:${contato.telefone}`} className="inline-flex min-h-11 items-center text-base tabular-nums hover:underline">
+                            {contato.telefone}
+                          </a>
+                        ) : (
+                          <p className="text-sm text-muted-foreground">Sem telefone</p>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </CardContent>
+          </Card>
           <Bloco title="Formação e habilitações">
             <Info
               label="Escolaridade"
@@ -230,11 +250,11 @@ export function PolicialFicha({
           </Card>
           <Card>
             <CardHeader>
-              <CardTitle>Cursos externos</CardTitle>
+              <CardTitle>Cursos já realizados</CardTitle>
             </CardHeader>
             <CardContent>
               {policial.cursosExternos.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Nenhum curso externo registrado.</p>
+                <p className="text-sm text-muted-foreground">Nenhum curso realizado fora da CIPE registrado.</p>
               ) : (
                 <ul className="divide-y">
                   {policial.cursosExternos.map((curso) => (
@@ -326,22 +346,6 @@ export function PolicialFicha({
                   ))}
                 </ol>
               )}
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>Áreas de interesse</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <Areas values={policial.interesses ?? []} vazio="Nenhuma área de interesse registrada." />
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>Pode atuar como instrutor em</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <Areas values={policial.instrutorAreas ?? []} vazio="Nenhuma área de instrutoria registrada." />
             </CardContent>
           </Card>
         </TabsContent>

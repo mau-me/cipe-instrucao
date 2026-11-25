@@ -76,7 +76,9 @@ referência para qualquer funcionalidade nova.
 - Cursos: `cursos` são os ministrados pela CIPE (turmas/participações); `cursos_interesse` é o catálogo
   de cursos que o policial quer fazer (PMBA e outras instituições), referenciado e **ordenado** em
   `policiais.cursosInteresse` (índice 0 = maior prioridade); `cursosExternos` são cursos já concluídos
-  fora; `interesses` são áreas genéricas.
+  fora ("Cursos já realizados" na ficha).
+- Ficha: `contatosEmergencia` é lista (até `MAX_CONTATOS_EMERGENCIA`); o legado `contatoEmergencia`
+  é lido como lista e, junto com `interesses`/`instrutorAreas`, apagado ao salvar (`CAMPOS_LEGADOS`).
 - Seleção de vários policiais (turmas, TAF em lote): `components/app/policiais/SeletorPoliciais.tsx`.
 - Avaliação física: toda mutação chama `recalcularUltimaAvaliacao()` para manter
   `policiais.ultimaAvaliacaoFisica` em dia.

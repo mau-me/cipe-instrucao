@@ -10,7 +10,6 @@ import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { FieldSelect } from '@/components/app/FieldSelect'
 import { FormField, FormSection } from '@/components/app/FormField'
-import { ChipToggleGroup } from '@/components/app/ChipToggleGroup'
 import { TagInput } from '@/components/app/TagInput'
 import { FotoPolicial } from './FotoPolicial'
 import { CursosInteresseEditor } from './CursosInteresseEditor'
@@ -18,16 +17,15 @@ import type { CursoInteresseOpcao } from '@/actions/curso-interesse-actions'
 import { createPolicialAction, updatePolicialAction, type PolicialPlain } from '@/actions/policial-actions'
 import { PATENTE_OPTIONS, policialSchema } from '@/lib/validation'
 import {
-  AREA_OPTIONS,
   ESCOLARIDADE_OPTIONS,
+  MAX_CONTATOS_EMERGENCIA,
   SEXO_OPTIONS,
   SITUACAO_OPTIONS,
   TIPO_SANGUINEO_OPTIONS,
-  type Area,
 } from '@/lib/domain'
 import { compressImage } from '@/lib/utils'
 import { formatCpf } from '@/lib/cpf'
-import { toDateInput } from '@/lib/format'
+import { toDateInput, toMonthInput } from '@/lib/format'
 
 type CursoExternoForm = {
   id: string
@@ -36,6 +34,13 @@ type CursoExternoForm = {
   cargaHoraria: string
   conclusao: string
   certificadoNumero: string
+}
+
+type ContatoEmergenciaForm = {
+  id: string
+  nome: string
+  parentesco: string
+  telefone: string
 }
 
 type FormState = {
@@ -50,10 +55,11 @@ type FormState = {
   situacao: string
   dataInclusaoPmba: string
   dataApresentacaoCipe: string
+  nivelamentoCipe: string
   pelotao: string
   funcao: string
   contato: { telefone: string; email: string; cidade: string; bairro: string }
-  contatoEmergencia: { nome: string; parentesco: string; telefone: string }
+  contatosEmergencia: ContatoEmergenciaForm[]
   formacao: { escolaridade: string; cursoSuperior: string }
   saude: {
     planoOperadora: string
@@ -64,8 +70,6 @@ type FormState = {
     restricoes: string
   }
   habilitacoes: { cnhCategoria: string; cnhValidade: string; armamentos: string[] }
-  interesses: Area[]
-  instrutorAreas: Area[]
   cursosExternos: CursoExternoForm[]
   cursosInteresse: string[]
   observacoes: string
@@ -73,6 +77,7 @@ type FormState = {
 
 const PATENTE_ITEMS = PATENTE_OPTIONS.map((value) => ({ value, label: value }))
 const TIPO_SANGUINEO_ITEMS = TIPO_SANGUINEO_OPTIONS.map((value) => ({ value, label: value }))
+const MES_ATUAL = new Date().toISOString().slice(0, 7)
 
 function novoId() {
   return Math.random().toString(36).slice(2, 10)
@@ -91,6 +96,7 @@ function fromPolicial(policial?: PolicialPlain): FormState {
     situacao: policial?.situacao ?? 'ativo',
     dataInclusaoPmba: toDateInput(policial?.dataInclusaoPmba),
     dataApresentacaoCipe: toDateInput(policial?.dataApresentacaoCipe),
+    nivelamentoCipe: toMonthInput(policial?.nivelamentoCipe),
     pelotao: policial?.pelotao ?? '',
     funcao: policial?.funcao ?? '',
     contato: {
@@ -99,11 +105,7 @@ function fromPolicial(policial?: PolicialPlain): FormState {
       cidade: policial?.contato?.cidade ?? '',
       bairro: policial?.contato?.bairro ?? '',
     },
-    contatoEmergencia: {
-      nome: policial?.contatoEmergencia?.nome ?? '',
-      parentesco: policial?.contatoEmergencia?.parentesco ?? '',
-      telefone: policial?.contatoEmergencia?.telefone ?? '',
-    },
+    contatosEmergencia: (policial?.contatosEmergencia ?? []).map((contato) => ({ id: novoId(), ...contato })),
     formacao: {
       escolaridade: policial?.formacao?.escolaridade ?? '',
       cursoSuperior: policial?.formacao?.cursoSuperior ?? '',
@@ -121,8 +123,6 @@ function fromPolicial(policial?: PolicialPlain): FormState {
       cnhValidade: toDateInput(policial?.habilitacoes?.cnhValidade),
       armamentos: policial?.habilitacoes?.armamentos ?? [],
     },
-    interesses: policial?.interesses ?? [],
-    instrutorAreas: policial?.instrutorAreas ?? [],
     cursosExternos: (policial?.cursosExternos ?? []).map((curso) => ({
       id: curso.id,
       nome: curso.nome,
@@ -173,7 +173,7 @@ export function PolicialForm({ policial, sugestoes, cursosInteresseOpcoes }: Pol
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setForm((current) => ({ ...current, [key]: value }))
 
-  const setNested = <K extends 'contato' | 'contatoEmergencia' | 'formacao' | 'saude' | 'habilitacoes'>(
+  const setNested = <K extends 'contato' | 'formacao' | 'saude' | 'habilitacoes'>(
     key: K,
     field: keyof FormState[K],
     value: FormState[K][keyof FormState[K]]
@@ -183,6 +183,12 @@ export function PolicialForm({ policial, sugestoes, cursosInteresseOpcoes }: Pol
     set(
       'cursosExternos',
       form.cursosExternos.map((curso) => (curso.id === id ? { ...curso, [field]: value } : curso))
+    )
+
+  const updateContato = (id: string, field: keyof ContatoEmergenciaForm, value: string) =>
+    set(
+      'contatosEmergencia',
+      form.contatosEmergencia.map((contato) => (contato.id === id ? { ...contato, [field]: value } : contato))
     )
 
   const handleFoto = async (file: File | undefined) => {
@@ -417,6 +423,22 @@ export function PolicialForm({ policial, sugestoes, cursosInteresseOpcoes }: Pol
             onChange={(event) => set('dataApresentacaoCipe', event.target.value)}
           />
         </FormField>
+        <FormField
+          label="Nivelamento na CIPE"
+          htmlFor="nivelamentoCipe"
+          error={err('nivelamentoCipe')}
+          hint="Mês e ano; só se já foi nivelado pela companhia"
+        >
+          <Input
+            id="nivelamentoCipe"
+            type="month"
+            min="1980-01"
+            max={MES_ATUAL}
+            placeholder="aaaa-mm"
+            value={form.nivelamentoCipe}
+            onChange={(event) => set('nivelamentoCipe', event.target.value)}
+          />
+        </FormField>
       </FormSection>
 
       <FormSection title="Contato">
@@ -454,30 +476,89 @@ export function PolicialForm({ policial, sugestoes, cursosInteresseOpcoes }: Pol
         </FormField>
       </FormSection>
 
-      <FormSection title="Contato de emergência">
-        <FormField label="Nome" htmlFor="emergenciaNome">
-          <Input
-            id="emergenciaNome"
-            value={form.contatoEmergencia.nome}
-            onChange={(event) => setNested('contatoEmergencia', 'nome', event.target.value)}
-          />
-        </FormField>
-        <FormField label="Parentesco" htmlFor="emergenciaParentesco">
-          <Input
-            id="emergenciaParentesco"
-            value={form.contatoEmergencia.parentesco}
-            onChange={(event) => setNested('contatoEmergencia', 'parentesco', event.target.value)}
-          />
-        </FormField>
-        <FormField label="Telefone" htmlFor="emergenciaTelefone">
-          <Input
-            id="emergenciaTelefone"
-            type="tel"
-            value={form.contatoEmergencia.telefone}
-            onChange={(event) => setNested('contatoEmergencia', 'telefone', event.target.value)}
-          />
-        </FormField>
-      </FormSection>
+      <Card>
+        <CardHeader>
+          <CardTitle>Contatos de emergência</CardTitle>
+          <CardDescription>Até {MAX_CONTATOS_EMERGENCIA} contatos, do primeiro a ser acionado ao último.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {form.contatosEmergencia.map((contato, index) => (
+            <div key={contato.id} className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2">
+              <FormField
+                label={`Nome (${index + 1}º contato)`}
+                htmlFor={`contato-${contato.id}-nome`}
+                error={err(`contatosEmergencia.${index}.nome`)}
+                className="sm:col-span-2"
+              >
+                <Input
+                  id={`contato-${contato.id}-nome`}
+                  value={contato.nome}
+                  onChange={(event) => updateContato(contato.id, 'nome', event.target.value)}
+                />
+              </FormField>
+              <FormField
+                label="Parentesco"
+                htmlFor={`contato-${contato.id}-parentesco`}
+                error={err(`contatosEmergencia.${index}.parentesco`)}
+              >
+                <Input
+                  id={`contato-${contato.id}-parentesco`}
+                  value={contato.parentesco}
+                  onChange={(event) => updateContato(contato.id, 'parentesco', event.target.value)}
+                />
+              </FormField>
+              <FormField
+                label="Telefone"
+                htmlFor={`contato-${contato.id}-telefone`}
+                error={err(`contatosEmergencia.${index}.telefone`)}
+              >
+                <Input
+                  id={`contato-${contato.id}-telefone`}
+                  type="tel"
+                  value={contato.telefone}
+                  onChange={(event) => updateContato(contato.id, 'telefone', event.target.value)}
+                />
+              </FormField>
+              <div className="sm:col-span-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="text-destructive"
+                  onClick={() =>
+                    set(
+                      'contatosEmergencia',
+                      form.contatosEmergencia.filter((item) => item.id !== contato.id)
+                    )
+                  }
+                >
+                  <Trash2 className="h-4 w-4" />
+                  Remover contato
+                </Button>
+              </div>
+            </div>
+          ))}
+          {err('contatosEmergencia') && (
+            <p className="text-sm text-destructive" role="alert">
+              {err('contatosEmergencia')}
+            </p>
+          )}
+          {form.contatosEmergencia.length < MAX_CONTATOS_EMERGENCIA && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() =>
+                set('contatosEmergencia', [
+                  ...form.contatosEmergencia,
+                  { id: novoId(), nome: '', parentesco: '', telefone: '' },
+                ])
+              }
+            >
+              <Plus className="h-4 w-4" />
+              Adicionar contato de emergência
+            </Button>
+          )}
+        </CardContent>
+      </Card>
 
       <FormSection title="Formação">
         <FormField label="Escolaridade" htmlFor="escolaridade">
@@ -587,51 +668,10 @@ export function PolicialForm({ policial, sugestoes, cursosInteresseOpcoes }: Pol
 
       <Card>
         <CardHeader>
-          <CardTitle>Interesses e instrutoria</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-5">
-          <div className="space-y-2">
-            <p className="text-sm font-medium">Áreas de interesse</p>
-            <ChipToggleGroup
-              label="Áreas de interesse"
-              options={AREA_OPTIONS}
-              value={form.interesses}
-              onChange={(value) => set('interesses', value)}
-            />
-          </div>
-          <div className="space-y-2">
-            <p className="text-sm font-medium">Pode atuar como instrutor em</p>
-            <ChipToggleGroup
-              label="Áreas de instrutoria"
-              options={AREA_OPTIONS}
-              value={form.instrutorAreas}
-              onChange={(value) => set('instrutorAreas', value)}
-            />
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Cursos de interesse</CardTitle>
+          <CardTitle>Cursos já realizados</CardTitle>
           <CardDescription>
-            Cursos da PMBA ou de outras instituições que ele quer fazer, do que mais quer (1º) ao que menos quer.
+            Cursos que o policial já concluiu na PMBA ou em outras instituições. Os da CIPE entram pelas turmas.
           </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <CursosInteresseEditor
-            value={form.cursosInteresse}
-            onChange={(value) => set('cursosInteresse', value)}
-            opcoes={cursosInteresseOpcoes}
-            error={err('cursosInteresse')}
-          />
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Cursos externos</CardTitle>
-          <CardDescription>Cursos feitos fora da CIPE. Os da CIPE entram pelas turmas.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           {form.cursosExternos.map((curso, index) => (
@@ -718,8 +758,25 @@ export function PolicialForm({ policial, sugestoes, cursosInteresseOpcoes }: Pol
             }
           >
             <Plus className="h-4 w-4" />
-            Adicionar curso externo
+            Adicionar curso realizado
           </Button>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Cursos de interesse</CardTitle>
+          <CardDescription>
+            Cursos da PMBA ou de outras instituições que ele quer fazer, do que mais quer (1º) ao que menos quer.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <CursosInteresseEditor
+            value={form.cursosInteresse}
+            onChange={(value) => set('cursosInteresse', value)}
+            opcoes={cursosInteresseOpcoes}
+            error={err('cursosInteresse')}
+          />
         </CardContent>
       </Card>
 

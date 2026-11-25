@@ -117,6 +117,14 @@ export interface CursoExterno {
   certificadoNumero?: string
 }
 
+export interface ContatoEmergencia {
+  nome: string
+  parentesco: string
+  telefone: string
+}
+
+export const MAX_CONTATOS_EMERGENCIA = 3
+
 export interface PolicialDoc extends Auditoria {
   _id: ObjectId
   matricula: string
@@ -131,6 +139,7 @@ export interface PolicialDoc extends Auditoria {
   situacao: Situacao
   dataInclusaoPmba?: Date
   dataApresentacaoCipe?: Date
+  nivelamentoCipe?: Date
   pelotao?: string
   funcao?: string
   contato: {
@@ -139,11 +148,7 @@ export interface PolicialDoc extends Auditoria {
     cidade?: string
     bairro?: string
   }
-  contatoEmergencia?: {
-    nome: string
-    parentesco: string
-    telefone: string
-  }
+  contatosEmergencia: ContatoEmergencia[]
   formacao: {
     escolaridade?: Escolaridade
     cursoSuperior?: string
@@ -161,8 +166,6 @@ export interface PolicialDoc extends Auditoria {
     cnhValidade?: Date
     armamentos: string[]
   }
-  interesses: Area[]
-  instrutorAreas: Area[]
   cursosExternos: CursoExterno[]
   cursosInteresse?: ObjectId[]
   ultimaAvaliacaoFisica?: {

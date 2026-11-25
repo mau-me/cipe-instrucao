@@ -36,7 +36,7 @@ Centralizar, para a **Coordenação de Instrução da CIPE Polo Industrial (PMBA
 ficam espalhadas:
 
 1. **Fichas individuais dos policiais**: foto, dados funcionais, contato, saúde (plano de saúde,
-   restrições), habilitações, interesses, cursos realizados e histórico de avaliações físicas.
+   restrições), habilitações, cursos realizados, cursos de interesse e histórico de avaliações físicas.
 2. **Cursos e instruções ministrados pela CIPE**: catálogo de capacitações, turmas (edições) com
    datas e instrutores, e a participação de cada policial (conclusão, nota, frequência, número do
    certificado e validade).
@@ -177,14 +177,13 @@ de opções (situação, áreas, tipos de capacitação etc.) também ficam lá.
 |---|---|---|
 | Identificação | `matricula` (única), `nomeCompleto`, `nomeGuerra`, `patente`, `cpf?`, `dataNascimento?`, `sexo?`, `tipoSanguineo?` | CPF validado (dígitos) e guardado só com números |
 | Foto | `fotoId?` (GridFS) | comprimida no cliente (máx. 1280 px, JPEG ~80%) |
-| Funcional | `situacao` (ativo, férias, licença, afastado, transferido, reserva), `dataInclusaoPmba?`, `dataApresentacaoCipe?`, `pelotao?`, `funcao?` | situação padrão: ativo; `pelotao` e `funcao` são texto livre (com sugestões dos valores já usados) |
+| Funcional | `situacao` (ativo, férias, licença, afastado, transferido, reserva), `dataInclusaoPmba?`, `dataApresentacaoCipe?`, `nivelamentoCipe?`, `pelotao?`, `funcao?` | situação padrão: ativo; `nivelamentoCipe` guarda mês/ano do nivelamento pela companhia (dia 1, 12:00 UTC; vazio = não nivelado); `pelotao` e `funcao` são texto livre (com sugestões dos valores já usados) |
 | Contato | `contato.telefone?`, `contato.email?`, `contato.cidade?`, `contato.bairro?` | sem endereço completo (minimização) |
-| Emergência | `contatoEmergencia { nome, parentesco, telefone }` | |
+| Emergência | `contatosEmergencia[] { nome, parentesco, telefone }` | até 3, em ordem de acionamento; fichas antigas com `contatoEmergencia` (objeto único) são lidas como lista e migradas ao salvar |
 | Formação | `formacao.escolaridade?`, `formacao.cursoSuperior?` | |
 | Saúde | `saude.planoOperadora?`, `planoNome?`, `planoCarteira?`, `planoValidade?`, `alergias?`, `restricoes?` | **dado sensível** (ver seção 11) |
 | Habilitações | `habilitacoes.cnhCategoria?`, `cnhValidade?`, `armamentos[]` (ex.: "Pistola .40", "Fuzil 5.56") | |
-| Interesses | `interesses[]` e `instrutorAreas[]` (lista `AREA_OPTIONS`) | áreas em que tem interesse e em que pode ser instrutor |
-| Cursos externos | `cursosExternos[] { id, nome, instituicao, cargaHoraria?, conclusao?, certificadoNumero? }` | cursos feitos fora da CIPE; certificado só pelo número de registro |
+| Cursos externos | `cursosExternos[] { id, nome, instituicao, cargaHoraria?, conclusao?, certificadoNumero? }` | cursos **já realizados** fora da CIPE (PMBA ou outras instituições); certificado só pelo número de registro |
 | Cursos de interesse | `cursosInteresse?: ObjectId[]` (ids de `cursos_interesse`) | cursos que o policial **quer fazer**, em ordem de prioridade: o índice 0 é o que ele mais quer |
 | Avaliação física | `ultimaAvaliacaoFisica { avaliacaoId, data, resultado }` | cópia da mais recente, para listas e alertas |
 | Outros | `observacoes?`, `arquivado` | |
@@ -215,8 +214,7 @@ inapto, dispensado), `indices` (mapa `chave → valor numérico`, conforme os í
 ### 5.4b `cursos_interesse` — catálogo de cursos desejados
 `nome`, `sigla?`, `instituicao` (PMBA, PRF, Exército…), `ativo`, auditoria. Cursos da PMBA ou de
 outras instituições (PATAMO, COPES, COR, COPC…) que o policial pode escolher na ficha. Não confundir
-com `cursos` (ministrados pela CIPE, com turmas), com `cursosExternos` (já concluídos fora) nem com
-`interesses` (áreas genéricas). Admin e usuários mantêm o catálogo.
+com `cursos` (ministrados pela CIPE, com turmas) nem com `cursosExternos` (já concluídos fora). Admin e usuários mantêm o catálogo.
 
 ### 5.5 `turmas` — edições de um curso
 `cursoId`, `codigo` (ex.: `2026/01`, único por curso), `dataInicio`, `dataFim?`, `local?`,
@@ -297,16 +295,18 @@ iniciais de Policiais e Cursos.
   - cards no celular e tabela no desktop, com foto, patente + nome de guerra, matrícula, situação e
     selos de TAF e de reciclagem vencida (fase 2).
 - **Cadastro e edição** (`/policiais/novo`, `/policiais/[id]/editar`):
-  - formulário em seções (Identificação, Funcional, Contato, Saúde, Habilitações, Interesses, Cursos de
-    interesse, Cursos externos, Observações);
+  - formulário em seções (Identificação, Funcional com nivelamento na CIPE, Contato, Contatos de
+    emergência (até 3), Formação, Saúde, Habilitações, Cursos já realizados, Cursos de interesse,
+    Observações);
   - foto pela câmera ou galeria, com compressão (`compressImage` em `lib/utils.ts`).
 - **Ficha** (`/policiais/[id]`), com cabeçalho (foto, patente, nome de guerra, matrícula, situação)
   e abas:
-  - **Dados:** identificação, funcional, contato, emergência, formação, habilitações.
-  - **Cursos:** participações em turmas da CIPE + cursos externos, com status, carga horária e validade.
+  - **Dados:** identificação, funcional (com nivelamento), contato, contatos de emergência, formação,
+    habilitações.
+  - **Cursos:** participações em turmas da CIPE + cursos já realizados fora dela, com status, carga horária e validade.
   - **Avaliação física:** histórico e a última em destaque.
   - **Saúde:** plano e restrições (dado sensível).
-  - **Interesses:** cursos de interesse em ordem de prioridade, áreas de interesse e de instrutoria.
+  - **Interesses:** cursos de interesse em ordem de prioridade.
 - **Arquivar/restaurar** (sai das listas, mas mantém o histórico) e **excluir** (confirmação digitando
   a matrícula; apaga foto, avaliações e participações).
 
@@ -618,6 +618,7 @@ O plano gratuito do Atlas tem **512 MB por cluster**, agora **dividido com o sis
 - Fichas dos policiais com foto protegida, abas, arquivar/restaurar e exclusão confirmada.
 - Catálogo de cursos, turmas, inscrição em lote, lançamento rápido, conclusão e validade (reciclagem).
 - Cursos de interesse (PMBA e outras instituições) ranqueados na ficha, com catálogo e demanda por curso.
+- Ficha com até 3 contatos de emergência, nivelamento na CIPE (mês/ano) e cursos já realizados.
 - Avaliação física pela ficha e em lote, com validade e índices configuráveis pelo admin.
 - Painel com indicadores do efetivo ativo, com links para as listas filtradas.
 - Auditoria gravada em todas as mutações (ainda sem tela de consulta).
@@ -695,4 +696,5 @@ Respostas às questões levantadas antes da fase 1 (20/11/2026):
 | Planilhas | O efetivo será importado por planilha mais tarde; cursos e instruções serão lançados manualmente | 6.1b, fase 1b |
 | Pelotões/equipes | Texto livre | 5.2 |
 | Cursos de interesse (24/11/2026) | Catálogo próprio mantido por admin e usuários (nome, sigla, instituição); ranking sem limite; demanda por curso em `/cursos/interesse` | 5.2, 5.4b, 6.2b |
+| Ajustes na ficha (25/11/2026) | Até 3 contatos de emergência; mês/ano de nivelamento na CIPE; "Cursos já realizados" antes dos cursos de interesse; áreas de interesse e de instrutoria removidas (campos apagados ao salvar a ficha) | 5.2, 6.1 |
 | Policiais como usuários | Fora do escopo inicial; pode ser adicionado depois (matrícula compatível com `users`) | 1, 5.2, fase 5 |

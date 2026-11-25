@@ -12,7 +12,16 @@ import { escapeRegExp } from '@/lib/utils'
 import { toPlain, isDuplicateKey } from '@/lib/serialize'
 import { reciclagensPorPolicial } from '@/lib/reciclagem'
 import { uploadFoto, deleteArquivo } from '@/lib/gridfs'
-import type { PolicialDoc, Situacao } from '@/lib/domain'
+import type { ContatoEmergencia, PolicialDoc, Situacao } from '@/lib/domain'
+
+const CAMPOS_LEGADOS = ['contatoEmergencia', 'interesses', 'instrutorAreas'] as const
+
+type PolicialArmazenado = PolicialDoc & { contatoEmergencia?: ContatoEmergencia }
+
+function contatosEmergencia(doc: PolicialArmazenado): ContatoEmergencia[] {
+  if (doc.contatosEmergencia) return doc.contatosEmergencia
+  return doc.contatoEmergencia ? [doc.contatoEmergencia] : []
+}
 
 const MAX_PHOTO_SIZE = (parseInt(process.env.MAX_PHOTO_SIZE_MB || '2', 10) || 2) * 1024 * 1024
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp']
@@ -183,12 +192,17 @@ export async function getPolicialAction(id: string) {
     await requireActiveUser()
     if (!ObjectId.isValid(id)) return { error: 'Ficha não encontrada' }
     const { db } = await connectToDatabase()
-    const doc = await db.collection<PolicialDoc>('policiais').findOne({ _id: new ObjectId(id) })
+    const doc = await db.collection<PolicialArmazenado>('policiais').findOne({ _id: new ObjectId(id) })
     if (!doc) return { error: 'Ficha não encontrada' }
     const config = await getTafConfig(db)
+    const { contatoEmergencia: _legado, ...atual } = doc
     return {
       success: true as const,
-      policial: { ...toPlain<PolicialPlain>(doc), cursosInteresse: (doc.cursosInteresse ?? []).map(String) },
+      policial: {
+        ...toPlain<PolicialPlain>(atual),
+        contatosEmergencia: contatosEmergencia(doc),
+        cursosInteresse: (doc.cursosInteresse ?? []).map(String),
+      },
       taf: tafStatus(doc.ultimaAvaliacaoFisica, config.validadeMeses),
       tafValidadeMeses: config.validadeMeses,
     }
@@ -274,10 +288,11 @@ export async function updatePolicialAction(id: string, formData: FormData) {
     const removerFoto = formData.get('removerFoto') === '1'
 
     const { db } = await connectToDatabase()
-    const collection = db.collection<PolicialDoc>('policiais')
+    const collection = db.collection<PolicialArmazenado>('policiais')
     const _id = new ObjectId(id)
-    const current = await collection.findOne({ _id })
-    if (!current) return { error: 'Ficha não encontrada' }
+    const stored = await collection.findOne({ _id })
+    if (!stored) return { error: 'Ficha não encontrada' }
+    const current: PolicialDoc = { ...stored, contatosEmergencia: contatosEmergencia(stored) }
 
     if (parsed.data.matricula !== current.matricula) {
       const duplicate = await collection.findOne(
@@ -298,6 +313,9 @@ export async function updatePolicialAction(id: string, formData: FormData) {
       updatedBy: session.matricula,
     }
     const unset: Record<string, ''> = {}
+    for (const campo of CAMPOS_LEGADOS) {
+      if (campo in stored) unset[campo] = ''
+    }
     for (const [key, value] of Object.entries(parsed.data)) {
       if (value === undefined) {
         delete set[key]

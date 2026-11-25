@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { onlyDigits, isValidCpf } from '@/lib/cpf'
 import {
   AREA_VALUES,
+  MAX_CONTATOS_EMERGENCIA,
   ESCOLARIDADE_VALUES,
   RESULTADO_TAF_VALUES,
   TIPO_AVALIACAO_VALUES,
@@ -87,6 +88,23 @@ const optionalEmail = z
   .optional()
   .transform((value) => (value ? value.toLowerCase() : undefined))
 
+const optionalMonth = z
+  .union([z.literal(''), z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Informe o mês e o ano')])
+  .optional()
+  .transform((value) => (value ? new Date(`${value}-01T12:00:00.000Z`) : undefined))
+
+export const contatoEmergenciaSchema = z
+  .object({
+    nome: optionalText(120),
+    parentesco: optionalText(40),
+    telefone: optionalText(20),
+  })
+  .transform((value) =>
+    value.nome || value.telefone
+      ? { nome: value.nome ?? '', parentesco: value.parentesco ?? '', telefone: value.telefone ?? '' }
+      : undefined
+  )
+
 export const cursoExternoSchema = z.object({
   id: z.string().min(1).max(40),
   nome: z.string().trim().min(2, 'Informe o nome do curso').max(150),
@@ -125,6 +143,7 @@ export const policialSchema = z.object({
   situacao: z.enum(SITUACAO_VALUES, 'Situação obrigatória'),
   dataInclusaoPmba: optionalDate,
   dataApresentacaoCipe: optionalDate,
+  nivelamentoCipe: optionalMonth,
   pelotao: optionalText(60),
   funcao: optionalText(60),
   contato: z.object({
@@ -133,17 +152,11 @@ export const policialSchema = z.object({
     cidade: optionalText(60),
     bairro: optionalText(60),
   }),
-  contatoEmergencia: z
-    .object({
-      nome: optionalText(120),
-      parentesco: optionalText(40),
-      telefone: optionalText(20),
-    })
-    .transform((value) =>
-      value.nome || value.telefone
-        ? { nome: value.nome ?? '', parentesco: value.parentesco ?? '', telefone: value.telefone ?? '' }
-        : undefined
-    ),
+  contatosEmergencia: z
+    .array(contatoEmergenciaSchema)
+    .max(MAX_CONTATOS_EMERGENCIA, `Máximo de ${MAX_CONTATOS_EMERGENCIA} contatos de emergência`)
+    .default([])
+    .transform((contatos) => contatos.filter((contato): contato is NonNullable<typeof contato> => !!contato)),
   formacao: z.object({
     escolaridade: optionalEnum(ESCOLARIDADE_VALUES),
     cursoSuperior: optionalText(120),
@@ -161,8 +174,6 @@ export const policialSchema = z.object({
     cnhValidade: optionalDate,
     armamentos: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
   }),
-  interesses: z.array(z.enum(AREA_VALUES)).max(20).default([]),
-  instrutorAreas: z.array(z.enum(AREA_VALUES)).max(20).default([]),
   cursosExternos: z.array(cursoExternoSchema).max(100).default([]),
   cursosInteresse: z
     .array(z.string().regex(/^[a-f0-9]{24}$/i, 'Curso de interesse inválido'))
