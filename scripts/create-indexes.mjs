@@ -29,6 +29,10 @@ const INDEXES = {
     { key: { policialId: 1 } },
     { key: { cursoId: 1, validoAte: 1 } },
   ],
+  pre_cadastros: [
+    { key: { 'dados.matricula': 1 }, options: { unique: true } },
+    { key: { ipHash: 1, createdAt: -1 } },
+  ],
   audit_logs: [{ key: { entity: 1, entityId: 1, at: -1 } }],
 }
 

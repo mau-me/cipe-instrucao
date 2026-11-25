@@ -1,0 +1,243 @@
+'use server'
+
+import { createHash } from 'crypto'
+import { headers } from 'next/headers'
+import { revalidatePath } from 'next/cache'
+import { ObjectId } from 'mongodb'
+import { connectToDatabase } from '@/lib/mongodb'
+import { requireActiveUser } from '@/lib/auth'
+import { policialSchema } from '@/lib/validation'
+import { logAudit } from '@/lib/audit'
+import { getCadastroPublicoConfig } from '@/lib/config'
+import { mesmoCodigo } from '@/lib/cadastro-publico'
+import { deleteArquivo, vincularFotoAoPolicial } from '@/lib/gridfs'
+import { toPlain, isDuplicateKey } from '@/lib/serialize'
+import {
+  getFoto,
+  inserirPolicial,
+  matriculaEmUso,
+  resolverCursosInteresse,
+  salvarFoto,
+  type PreCadastroDoc,
+} from '@/lib/policial-ficha'
+import { CADASTRO_POR_IP_HORA, MAX_PRE_CADASTROS_PENDENTES } from '@/lib/domain'
+import type { FichaInicial } from '@/actions/policial-actions'
+
+const COLECAO = 'pre_cadastros'
+const ENVIADO_POR = 'cadastro_publico'
+const MATRICULA_EM_USO = 'Já existe cadastro com essa matrícula. Procure a Coordenação de Instrução.'
+
+export type PreCadastroListItem = {
+  _id: string
+  matricula: string
+  nomeGuerra: string
+  nomeCompleto: string
+  patente: string
+  fotoId?: string
+  createdAt: string
+}
+
+export type PreCadastroPlain = {
+  _id: string
+  createdAt: string
+  ficha: FichaInicial
+}
+
+function parseDados(formData: FormData) {
+  const raw = formData.get('dados')
+  if (typeof raw !== 'string') return { error: 'Dados do formulário ausentes' } as const
+  try {
+    const parsed = policialSchema.safeParse(JSON.parse(raw))
+    if (!parsed.success) return { error: parsed.error.issues[0]?.message || 'Dados inválidos' } as const
+    return { data: parsed.data } as const
+  } catch {
+    return { error: 'Dados do formulário inválidos' } as const
+  }
+}
+
+function hashIp() {
+  const ip = headers().get('x-forwarded-for')?.split(',')[0]?.trim() || headers().get('x-real-ip') || 'desconhecido'
+  return createHash('sha256').update(`${ip}:${process.env.JWT_SECRET}`).digest('hex')
+}
+
+export async function enviarPreCadastroAction(codigo: string, formData: FormData) {
+  try {
+    if (typeof codigo !== 'string' || !codigo) return { error: 'Link indisponível' }
+    const { db } = await connectToDatabase()
+    const config = await getCadastroPublicoConfig(db)
+    if (!config.ativo || !mesmoCodigo(codigo, config.codigo)) {
+      return { error: 'Este link de cadastro não está mais disponível. Procure a Coordenação de Instrução.' }
+    }
+
+    if (formData.get('site')) return { success: true as const }
+    if (formData.get('aceite') !== '1') return { error: 'Confirme a declaração no fim do formulário' }
+
+    const parsed = parseDados(formData)
+    if ('error' in parsed) return { error: parsed.error }
+    const foto = getFoto(formData)
+    if (foto.error) return { error: foto.error }
+
+    const collection = db.collection<PreCadastroDoc>(COLECAO)
+    const ipHash = hashIp()
+    const [recentes, pendentes] = await Promise.all([
+      collection.countDocuments({ ipHash, createdAt: { $gte: new Date(Date.now() - 60 * 60 * 1000) } }),
+      collection.estimatedDocumentCount(),
+    ])
+    if (recentes >= CADASTRO_POR_IP_HORA) {
+      return { error: 'Muitos envios a partir desta conexão. Tente de novo mais tarde.' }
+    }
+    if (pendentes >= MAX_PRE_CADASTROS_PENDENTES) {
+      return { error: 'O cadastro está temporariamente indisponível. Procure a Coordenação de Instrução.' }
+    }
+
+    if (await matriculaEmUso(db, parsed.data.matricula)) return { error: MATRICULA_EM_USO }
+
+    const _id = new ObjectId()
+    const cursosInteresse = await resolverCursosInteresse(db, parsed.data.cursosInteresse, true)
+    let fotoId: ObjectId | undefined
+    if (foto.file) fotoId = await salvarFoto(foto.file, { preCadastroId: _id }, parsed.data.matricula, ENVIADO_POR)
+
+    try {
+      await collection.insertOne({
+        _id,
+        dados: { ...parsed.data, cursosInteresse: cursosInteresse.map(String) },
+        ...(fotoId ? { fotoId } : {}),
+        ipHash,
+        createdAt: new Date(),
+      })
+    } catch (insertError) {
+      await deleteArquivo(fotoId)
+      if (isDuplicateKey(insertError)) return { error: MATRICULA_EM_USO }
+      throw insertError
+    }
+
+    await logAudit(db, { by: ENVIADO_POR, action: 'create', entity: 'pre_cadastro', entityId: _id })
+    revalidatePath('/policiais')
+    revalidatePath('/policiais/pre-cadastros')
+    revalidatePath('/')
+    return { success: true as const }
+  } catch (error) {
+    console.error('Erro ao enviar pré-cadastro:', error)
+    return { error: 'Não foi possível enviar a ficha. Tente novamente.' }
+  }
+}
+
+export async function listPreCadastrosAction(): Promise<PreCadastroListItem[]> {
+  try {
+    await requireActiveUser()
+    const { db } = await connectToDatabase()
+    const docs = await db.collection<PreCadastroDoc>(COLECAO).find({}).sort({ createdAt: 1 }).limit(500).toArray()
+    return docs.map((doc) => ({
+      _id: doc._id.toString(),
+      matricula: doc.dados.matricula,
+      nomeGuerra: doc.dados.nomeGuerra,
+      nomeCompleto: doc.dados.nomeCompleto,
+      patente: doc.dados.patente,
+      fotoId: doc.fotoId?.toString(),
+      createdAt: doc.createdAt.toISOString(),
+    }))
+  } catch (error) {
+    console.error('Erro ao listar pré-cadastros:', error)
+    return []
+  }
+}
+
+export async function contarPreCadastrosAction(): Promise<number> {
+  try {
+    await requireActiveUser()
+    const { db } = await connectToDatabase()
+    return await db.collection(COLECAO).estimatedDocumentCount()
+  } catch (error) {
+    console.error('Erro ao contar pré-cadastros:', error)
+    return 0
+  }
+}
+
+export async function getPreCadastroAction(id: string) {
+  try {
+    await requireActiveUser()
+    if (!ObjectId.isValid(id)) return { error: 'Pré-cadastro não encontrado' }
+    const { db } = await connectToDatabase()
+    const doc = await db.collection<PreCadastroDoc>(COLECAO).findOne({ _id: new ObjectId(id) })
+    if (!doc) return { error: 'Pré-cadastro não encontrado' }
+    const preCadastro: PreCadastroPlain = {
+      _id: doc._id.toString(),
+      createdAt: doc.createdAt.toISOString(),
+      ficha: { ...toPlain<FichaInicial>(doc.dados), _id: doc._id.toString(), fotoId: doc.fotoId?.toString() },
+    }
+    return { success: true as const, preCadastro }
+  } catch (error) {
+    console.error('Erro ao carregar pré-cadastro:', error)
+    return { error: 'Erro ao carregar o pré-cadastro' }
+  }
+}
+
+export async function aprovarPreCadastroAction(id: string, formData: FormData) {
+  try {
+    const session = await requireActiveUser()
+    if (!ObjectId.isValid(id)) return { error: 'Pré-cadastro não encontrado' }
+    const parsed = parseDados(formData)
+    if ('error' in parsed) return { error: parsed.error }
+    const foto = getFoto(formData)
+    if (foto.error) return { error: foto.error }
+    const removerFoto = formData.get('removerFoto') === '1'
+
+    const { db } = await connectToDatabase()
+    const preCadastroId = new ObjectId(id)
+    const preCadastro = await db.collection<PreCadastroDoc>(COLECAO).findOne({ _id: preCadastroId })
+    if (!preCadastro) return { error: 'Pré-cadastro não encontrado. Talvez já tenha sido analisado.' }
+
+    const emUso = await matriculaEmUso(db, parsed.data.matricula, preCadastroId)
+    if (emUso === 'policial') return { error: 'Já existe uma ficha com essa matrícula' }
+    if (emUso === 'pre_cadastro') return { error: 'Há outro pré-cadastro pendente com essa matrícula' }
+
+    const _id = new ObjectId()
+    const manterFotoEnviada = !foto.file && !removerFoto && !!preCadastro.fotoId
+    const novaFotoId = foto.file
+      ? await salvarFoto(foto.file, { policialId: _id }, parsed.data.matricula, session.matricula)
+      : undefined
+    const fotoId = manterFotoEnviada ? preCadastro.fotoId : novaFotoId
+
+    try {
+      await inserirPolicial(db, parsed.data, { _id, fotoId, by: session.matricula })
+    } catch (insertError) {
+      await deleteArquivo(novaFotoId)
+      if (isDuplicateKey(insertError)) return { error: 'Já existe uma ficha com essa matrícula' }
+      throw insertError
+    }
+
+    if (manterFotoEnviada && preCadastro.fotoId) await vincularFotoAoPolicial(preCadastro.fotoId, _id)
+    else await deleteArquivo(preCadastro.fotoId)
+    await db.collection(COLECAO).deleteOne({ _id: preCadastroId })
+
+    await logAudit(db, { by: session.matricula, action: 'approve', entity: 'pre_cadastro', entityId: preCadastroId })
+    await logAudit(db, { by: session.matricula, action: 'create', entity: 'policial', entityId: _id })
+    revalidatePath('/policiais')
+    revalidatePath('/policiais/pre-cadastros')
+    revalidatePath('/')
+    return { success: true as const, id: _id.toString() }
+  } catch (error) {
+    console.error('Erro ao aprovar pré-cadastro:', error)
+    return { error: 'Erro ao aprovar o pré-cadastro. Tente novamente.' }
+  }
+}
+
+export async function rejeitarPreCadastroAction(id: string) {
+  try {
+    const session = await requireActiveUser()
+    if (!ObjectId.isValid(id)) return { error: 'Pré-cadastro não encontrado' }
+    const { db } = await connectToDatabase()
+    const _id = new ObjectId(id)
+    const preCadastro = await db.collection<PreCadastroDoc>(COLECAO).findOneAndDelete({ _id })
+    if (!preCadastro) return { error: 'Pré-cadastro não encontrado. Talvez já tenha sido analisado.' }
+    await deleteArquivo(preCadastro.fotoId)
+    await logAudit(db, { by: session.matricula, action: 'reject', entity: 'pre_cadastro', entityId: _id })
+    revalidatePath('/policiais')
+    revalidatePath('/policiais/pre-cadastros')
+    revalidatePath('/')
+    return { success: true as const }
+  } catch (error) {
+    console.error('Erro ao rejeitar pré-cadastro:', error)
+    return { error: 'Erro ao rejeitar o pré-cadastro' }
+  }
+}

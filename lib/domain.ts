@@ -241,8 +241,8 @@ export interface AuditLogDoc {
   _id: ObjectId
   at: Date
   by: string
-  action: 'create' | 'update' | 'archive' | 'restore' | 'delete' | 'import'
-  entity: 'policial' | 'avaliacao' | 'curso' | 'turma' | 'participacao' | 'usuario' | 'foto' | 'configuracao' | 'curso_interesse'
+  action: 'create' | 'update' | 'archive' | 'restore' | 'delete' | 'import' | 'approve' | 'reject'
+  entity: 'policial' | 'avaliacao' | 'curso' | 'turma' | 'participacao' | 'usuario' | 'foto' | 'configuracao' | 'curso_interesse' | 'pre_cadastro'
   entityId: ObjectId | string
   fields?: string[]
 }
@@ -262,6 +262,19 @@ export interface TafConfigDoc {
   updatedAt?: Date
   updatedBy?: string
 }
+
+export interface CadastroPublicoConfigDoc {
+  _id: 'cadastro_publico'
+  ativo: boolean
+  codigo?: string
+  updatedAt?: Date
+  updatedBy?: string
+}
+
+export const CADASTRO_PUBLICO_PADRAO: CadastroPublicoConfigDoc = { _id: 'cadastro_publico', ativo: false }
+
+export const CADASTRO_POR_IP_HORA = 5
+export const MAX_PRE_CADASTROS_PENDENTES = 300
 
 export const TAF_CONFIG_PADRAO: TafConfigDoc = {
   _id: 'taf',

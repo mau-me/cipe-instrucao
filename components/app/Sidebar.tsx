@@ -33,7 +33,7 @@ export function Sidebar({ user, isOpen, onClose }: SidebarProps) {
     ...(isAdmin(user.role)
       ? [
           { name: 'Usuários', href: '/usuarios', icon: UserCog },
-          { name: 'Configurações do TAF', href: '/configuracoes', icon: SlidersHorizontal },
+          { name: 'Configurações', href: '/configuracoes', icon: SlidersHorizontal },
         ]
       : []),
   ]

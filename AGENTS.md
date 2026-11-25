@@ -31,6 +31,11 @@ referência para qualquer funcionalidade nova.
 - Páginas logadas ficam em `app/(app)/`; o layout do grupo busca o usuário (`lib/session-user.ts`) e é
   `force-dynamic` (todas dependem da sessão; sem isso o build tenta pré-renderizar e loga erros).
 - Server Actions de domínio usam `requireActiveUser()` (`lib/auth.ts`): JWT + usuário ativo no banco.
+- **Exceção pública:** `/cadastro/[codigo]` (liberada no `middleware.ts`) e `enviarPreCadastroAction`
+  (`actions/pre-cadastro-actions.ts`), a única action sem sessão: confere link ativo/código
+  (`lib/cadastro-publico.ts`), isca, aceite, limite por IP e teto de pendentes. Grava só em
+  `pre_cadastros`; vira ficha em `aprovarPreCadastroAction`. Lógica comum da ficha em
+  `lib/policial-ficha.ts` (sem `'use server'`, para não virar endpoint).
 
 ## Armadilhas da stack
 
@@ -82,6 +87,7 @@ referência para qualquer funcionalidade nova.
 - Seleção de vários policiais (turmas, TAF em lote): `components/app/policiais/SeletorPoliciais.tsx`.
 - Avaliação física: toda mutação chama `recalcularUltimaAvaliacao()` para manter
   `policiais.ultimaAvaliacaoFisica` em dia.
+- `PolicialForm` tem `variante` `publico` (envio sem login) e `aprovacao` (revisão de pré-cadastro).
 - Toda mutação: sessão → Zod → grava (`createdBy/updatedBy`) → `audit_logs` → `revalidatePath`.
 - Ao criar ou alterar funcionalidade, atualizar `docs/ESPECIFICACAO.md` (status e fases).
 - Imagens com `<img>` (`images.unoptimized: true`).

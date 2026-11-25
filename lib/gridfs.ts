@@ -9,7 +9,7 @@ function bucketFor(db: Db) {
 
 export async function uploadFoto(
   buffer: Buffer,
-  data: { filename: string; contentType: string; policialId: ObjectId; enviadoPor: string }
+  data: { filename: string; contentType: string; policialId?: ObjectId; preCadastroId?: ObjectId; enviadoPor: string }
 ): Promise<ObjectId> {
   const { db } = await connectToDatabase()
   const bucket = bucketFor(db)
@@ -18,7 +18,8 @@ export async function uploadFoto(
       metadata: {
         contentType: data.contentType,
         tipo: 'foto',
-        policialId: data.policialId,
+        ...(data.policialId ? { policialId: data.policialId } : {}),
+        ...(data.preCadastroId ? { preCadastroId: data.preCadastroId } : {}),
         enviadoPor: data.enviadoPor,
       },
     })
@@ -46,6 +47,13 @@ export async function getArquivo(id: string): Promise<{ buffer: Buffer; contentT
     buffer: Buffer.concat(chunks),
     contentType: file.metadata?.contentType || 'image/jpeg',
   }
+}
+
+export async function vincularFotoAoPolicial(fotoId: ObjectId, policialId: ObjectId): Promise<void> {
+  const { db } = await connectToDatabase()
+  await db
+    .collection(`${BUCKET}.files`)
+    .updateOne({ _id: fotoId }, { $set: { 'metadata.policialId': policialId }, $unset: { 'metadata.preCadastroId': '' } })
 }
 
 export async function deleteArquivo(id: ObjectId | string | undefined | null): Promise<void> {

@@ -33,6 +33,10 @@ export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
   const token = request.cookies.get(SESSION_COOKIE)?.value
 
+  if (pathname.startsWith('/cadastro/')) {
+    return NextResponse.next()
+  }
+
   if (pathname === '/login') {
     if (token) {
       const session = await verifyTokenEdge(token)

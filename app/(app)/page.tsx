@@ -1,10 +1,11 @@
 import Link from 'next/link'
-import { AlertTriangle, CalendarClock, ClipboardCheck, GraduationCap, Users } from 'lucide-react'
+import { AlertTriangle, CalendarClock, ChevronRight, ClipboardCheck, GraduationCap, Inbox, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { PageHeader } from '@/components/app/PageHeader'
 import { StatusTurmaBadge } from '@/components/app/cursos/CursoBadges'
 import { getIndicadoresAction, type TurmaPainel } from '@/actions/painel-actions'
+import { contarPreCadastrosAction } from '@/actions/pre-cadastro-actions'
 import { SITUACAO_OPTIONS } from '@/lib/domain'
 import { formatDate, optionLabel } from '@/lib/format'
 import { VALIDADE_DIAS_ALERTA } from '@/lib/validade'
@@ -74,7 +75,7 @@ function ListaTurmas({ turmas, vazio }: { turmas: TurmaPainel[]; vazio: string }
 }
 
 export default async function PainelPage() {
-  const dados = await getIndicadoresAction()
+  const [dados, preCadastros] = await Promise.all([getIndicadoresAction(), contarPreCadastrosAction()])
 
   if ('error' in dados) {
     return (
@@ -104,6 +105,22 @@ export default async function PainelPage() {
           </Button>
         }
       />
+
+      {preCadastros > 0 && (
+        <Link
+          href="/policiais/pre-cadastros"
+          className="flex min-h-14 items-center gap-3 rounded-xl border border-brand/30 bg-card p-4 outline-none transition-colors hover:border-brand/60 focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          <Inbox className="h-5 w-5 shrink-0 text-brand" />
+          <span className="flex-1">
+            <span className="font-heading text-xl font-bold tabular-nums">{preCadastros}</span>{' '}
+            <span className="font-medium">
+              {preCadastros === 1 ? 'pré-cadastro aguardando revisão' : 'pré-cadastros aguardando revisão'}
+            </span>
+          </span>
+          <ChevronRight className="h-4 w-4 text-muted-foreground" />
+        </Link>
+      )}
 
       {semEfetivo ? (
         <Card>

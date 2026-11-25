@@ -3,10 +3,11 @@
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { Camera, Loader2, Plus, Save, Trash2, X } from 'lucide-react'
+import { Camera, CheckCircle2, Loader2, Plus, Save, Send, Trash2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { FieldSelect } from '@/components/app/FieldSelect'
 import { FormField, FormSection } from '@/components/app/FormField'
@@ -14,7 +15,8 @@ import { TagInput } from '@/components/app/TagInput'
 import { FotoPolicial } from './FotoPolicial'
 import { CursosInteresseEditor } from './CursosInteresseEditor'
 import type { CursoInteresseOpcao } from '@/actions/curso-interesse-actions'
-import { createPolicialAction, updatePolicialAction, type PolicialPlain } from '@/actions/policial-actions'
+import { createPolicialAction, updatePolicialAction, type FichaInicial } from '@/actions/policial-actions'
+import { aprovarPreCadastroAction, enviarPreCadastroAction } from '@/actions/pre-cadastro-actions'
 import { PATENTE_OPTIONS, policialSchema } from '@/lib/validation'
 import {
   ESCOLARIDADE_OPTIONS,
@@ -83,7 +85,7 @@ function novoId() {
   return Math.random().toString(36).slice(2, 10)
 }
 
-function fromPolicial(policial?: PolicialPlain): FormState {
+function fromPolicial(policial?: FichaInicial): FormState {
   return {
     matricula: policial?.matricula ?? '',
     nomeCompleto: policial?.nomeCompleto ?? '',
@@ -146,15 +148,22 @@ function toPayload(state: FormState) {
   }
 }
 
+export type PolicialFormVariante = { tipo: 'publico'; codigo: string } | { tipo: 'aprovacao'; preCadastroId: string }
+
 interface PolicialFormProps {
-  policial?: PolicialPlain
+  policial?: FichaInicial
   sugestoes: { pelotoes: string[]; funcoes: string[]; armamentos: string[] }
   cursosInteresseOpcoes: CursoInteresseOpcao[]
+  variante?: PolicialFormVariante
 }
 
-export function PolicialForm({ policial, sugestoes, cursosInteresseOpcoes }: PolicialFormProps) {
+export function PolicialForm({ policial, sugestoes, cursosInteresseOpcoes, variante }: PolicialFormProps) {
   const router = useRouter()
-  const isEdit = !!policial
+  const publico = variante?.tipo === 'publico'
+  const isEdit = !!policial && !variante
+  const [aceite, setAceite] = useState(false)
+  const [enviado, setEnviado] = useState(false)
+  const iscaRef = useRef<HTMLInputElement>(null)
   const [form, setForm] = useState<FormState>(() => fromPolicial(policial))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [fotoFile, setFotoFile] = useState<File | null>(null)
@@ -227,10 +236,16 @@ export function PolicialForm({ policial, sugestoes, cursosInteresseOpcoes }: Pol
         const path = issue.path.join('.')
         if (!next[path]) next[path] = issue.message
       }
+      if (publico && !aceite) next.aceite = 'Confirme a declaração para enviar'
       setErrors(next)
       toast.error('Revise os campos destacados')
       const first = document.querySelector('[role="alert"]')
       first?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      return
+    }
+    if (publico && !aceite) {
+      setErrors({ aceite: 'Confirme a declaração para enviar' })
+      toast.error('Confirme a declaração para enviar')
       return
     }
     setErrors({})
@@ -239,19 +254,50 @@ export function PolicialForm({ policial, sugestoes, cursosInteresseOpcoes }: Pol
     formData.set('dados', JSON.stringify(payload))
     if (fotoFile) formData.set('foto', fotoFile)
     if (removerFoto) formData.set('removerFoto', '1')
+    if (publico) {
+      formData.set('aceite', '1')
+      formData.set('site', iscaRef.current?.value ?? '')
+    }
 
     startTransition(async () => {
-      const res = isEdit
-        ? await updatePolicialAction(policial!._id, formData)
-        : await createPolicialAction(formData)
+      if (variante?.tipo === 'publico') {
+        const res = await enviarPreCadastroAction(variante.codigo, formData)
+        if ('error' in res) {
+          toast.error(res.error)
+          return
+        }
+        setEnviado(true)
+        window.scrollTo({ top: 0 })
+        return
+      }
+      const res =
+        variante?.tipo === 'aprovacao'
+          ? await aprovarPreCadastroAction(variante.preCadastroId, formData)
+          : isEdit
+            ? await updatePolicialAction(policial!._id, formData)
+            : await createPolicialAction(formData)
       if ('error' in res) {
         toast.error(res.error)
         return
       }
-      toast.success(isEdit ? 'Ficha atualizada' : 'Ficha cadastrada')
+      toast.success(variante ? 'Pré-cadastro aprovado e ficha criada' : isEdit ? 'Ficha atualizada' : 'Ficha cadastrada')
       router.push(`/policiais/${res.id}`)
       router.refresh()
     })
+  }
+
+  if (enviado) {
+    return (
+      <Card>
+        <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
+          <CheckCircle2 className="h-12 w-12 text-primary" />
+          <p className="font-heading text-2xl font-semibold">Ficha enviada!</p>
+          <p className="max-w-sm text-muted-foreground">
+            A Coordenação de Instrução vai revisar seus dados. Se precisar corrigir algo, procure a coordenação.
+          </p>
+        </CardContent>
+      </Card>
+    )
   }
 
   const fotoAtual = removerFoto ? undefined : policial?.fotoId
@@ -776,6 +822,7 @@ export function PolicialForm({ policial, sugestoes, cursosInteresseOpcoes }: Pol
             onChange={(value) => set('cursosInteresse', value)}
             opcoes={cursosInteresseOpcoes}
             error={err('cursosInteresse')}
+            permitirCadastro={!publico}
           />
         </CardContent>
       </Card>
@@ -796,13 +843,55 @@ export function PolicialForm({ policial, sugestoes, cursosInteresseOpcoes }: Pol
         </CardContent>
       </Card>
 
-      <div className="sticky bottom-20 z-10 flex gap-2 lg:bottom-4">
-        <Button type="button" variant="outline" size="lg" className="flex-1 bg-card" onClick={() => router.back()}>
-          Cancelar
-        </Button>
+      {publico && (
+        <Card>
+          <CardContent className="space-y-2">
+            <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
+              <label htmlFor="site">Não preencha este campo</label>
+              <input ref={iscaRef} id="site" name="site" type="text" tabIndex={-1} autoComplete="off" />
+            </div>
+            <label htmlFor="aceite" className="flex min-h-11 cursor-pointer items-start gap-3">
+              <Checkbox
+                id="aceite"
+                checked={aceite}
+                onCheckedChange={(checked) => setAceite(checked === true)}
+                className="mt-1 size-5"
+              />
+              <span className="text-base">
+                Declaro que as informações são verdadeiras e autorizo o uso delas pela Coordenação de Instrução da
+                CIPE Polo Industrial.
+              </span>
+            </label>
+            {err('aceite') && (
+              <p className="text-sm text-destructive" role="alert">
+                {err('aceite')}
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      <div className={publico ? 'sticky bottom-4 z-10 flex gap-2' : 'sticky bottom-20 z-10 flex gap-2 lg:bottom-4'}>
+        {!publico && (
+          <Button type="button" variant="outline" size="lg" className="flex-1 bg-card" onClick={() => router.back()}>
+            Cancelar
+          </Button>
+        )}
         <Button type="submit" size="lg" className="flex-[2]" disabled={pending || processandoFoto}>
-          {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-          {isEdit ? 'Salvar alterações' : 'Cadastrar ficha'}
+          {pending ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : publico ? (
+            <Send className="h-4 w-4" />
+          ) : (
+            <Save className="h-4 w-4" />
+          )}
+          {publico
+            ? 'Enviar ficha'
+            : variante?.tipo === 'aprovacao'
+              ? 'Aprovar e criar ficha'
+              : isEdit
+                ? 'Salvar alterações'
+                : 'Cadastrar ficha'}
         </Button>
       </div>
     </form>

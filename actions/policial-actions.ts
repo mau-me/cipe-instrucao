@@ -1,7 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { ObjectId, type Db, type Filter } from 'mongodb'
+import { ObjectId, type Filter } from 'mongodb'
 import { connectToDatabase } from '@/lib/mongodb'
 import { requireActiveUser } from '@/lib/auth'
 import { policialSchema } from '@/lib/validation'
@@ -11,7 +11,8 @@ import { tafStatus, type TafStatus } from '@/lib/taf'
 import { escapeRegExp } from '@/lib/utils'
 import { toPlain, isDuplicateKey } from '@/lib/serialize'
 import { reciclagensPorPolicial } from '@/lib/reciclagem'
-import { uploadFoto, deleteArquivo } from '@/lib/gridfs'
+import { deleteArquivo } from '@/lib/gridfs'
+import { getFoto, inserirPolicial, matriculaEmUso, resolverCursosInteresse, salvarFoto } from '@/lib/policial-ficha'
 import type { ContatoEmergencia, PolicialDoc, Situacao } from '@/lib/domain'
 
 const CAMPOS_LEGADOS = ['contatoEmergencia', 'interesses', 'instrutorAreas'] as const
@@ -22,9 +23,6 @@ function contatosEmergencia(doc: PolicialArmazenado): ContatoEmergencia[] {
   if (doc.contatosEmergencia) return doc.contatosEmergencia
   return doc.contatoEmergencia ? [doc.contatoEmergencia] : []
 }
-
-const MAX_PHOTO_SIZE = (parseInt(process.env.MAX_PHOTO_SIZE_MB || '2', 10) || 2) * 1024 * 1024
-const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 
 export type PoliciaisFiltros = {
   q?: string
@@ -62,6 +60,11 @@ export type PolicialPlain = Omit<
   cursosExternos: (Omit<PolicialDoc['cursosExternos'][number], 'conclusao'> & { conclusao?: string })[]
 }
 
+export type FichaInicial = Omit<
+  PolicialPlain,
+  'arquivado' | 'ultimaAvaliacaoFisica' | 'createdAt' | 'createdBy' | 'updatedAt' | 'updatedBy'
+>
+
 function parseDados(formData: FormData) {
   const raw = formData.get('dados')
   if (typeof raw !== 'string') return { error: 'Dados do formulário ausentes' } as const
@@ -75,35 +78,6 @@ function parseDados(formData: FormData) {
   } catch {
     return { error: 'Dados do formulário inválidos' } as const
   }
-}
-
-function getFoto(formData: FormData): { file?: File; error?: string } {
-  const file = formData.get('foto')
-  if (!(file instanceof File) || file.size === 0) return {}
-  if (!PHOTO_TYPES.includes(file.type)) return { error: 'A foto deve ser JPEG, PNG ou WEBP' }
-  if (file.size > MAX_PHOTO_SIZE) {
-    return { error: `A foto excede ${MAX_PHOTO_SIZE / 1024 / 1024} MB` }
-  }
-  return { file }
-}
-
-async function resolverCursosInteresse(db: Db, ids: string[]) {
-  if (ids.length === 0) return []
-  const existentes = await db
-    .collection('cursos_interesse')
-    .distinct('_id', { _id: { $in: ids.map((id) => new ObjectId(id)) } })
-  const validos = new Set(existentes.map((id: ObjectId) => id.toString()))
-  return ids.filter((id) => validos.has(id)).map((id) => new ObjectId(id))
-}
-
-async function salvarFoto(file: File, policialId: ObjectId, matricula: string, by: string) {
-  const buffer = Buffer.from(await file.arrayBuffer())
-  return uploadFoto(buffer, {
-    filename: `${matricula}_foto.jpg`,
-    contentType: file.type,
-    policialId,
-    enviadoPor: by,
-  })
 }
 
 export async function listPoliciaisAction(filtros: PoliciaisFiltros = {}) {
@@ -240,28 +214,18 @@ export async function createPolicialAction(formData: FormData) {
     if (foto.error) return { error: foto.error }
 
     const { db } = await connectToDatabase()
-    const collection = db.collection('policiais')
-    const existing = await collection.findOne({ matricula: parsed.data.matricula }, { projection: { _id: 1 } })
-    if (existing) return { error: 'Já existe uma ficha com essa matrícula' }
+    const emUso = await matriculaEmUso(db, parsed.data.matricula)
+    if (emUso === 'policial') return { error: 'Já existe uma ficha com essa matrícula' }
+    if (emUso === 'pre_cadastro') {
+      return { error: 'Há um pré-cadastro pendente com essa matrícula. Revise-o em Policiais › Pré-cadastros.' }
+    }
 
-    const cursosInteresse = await resolverCursosInteresse(db, parsed.data.cursosInteresse)
-    const now = new Date()
     const _id = new ObjectId()
     let fotoId: ObjectId | undefined
-    if (foto.file) fotoId = await salvarFoto(foto.file, _id, parsed.data.matricula, session.matricula)
+    if (foto.file) fotoId = await salvarFoto(foto.file, { policialId: _id }, parsed.data.matricula, session.matricula)
 
     try {
-      await collection.insertOne({
-        _id,
-        ...parsed.data,
-        cursosInteresse,
-        ...(fotoId ? { fotoId } : {}),
-        arquivado: false,
-        createdAt: now,
-        createdBy: session.matricula,
-        updatedAt: now,
-        updatedBy: session.matricula,
-      })
+      await inserirPolicial(db, parsed.data, { _id, fotoId, by: session.matricula })
     } catch (insertError) {
       await deleteArquivo(fotoId)
       if (isDuplicateKey(insertError)) return { error: 'Já existe uma ficha com essa matrícula' }
@@ -325,7 +289,7 @@ export async function updatePolicialAction(id: string, formData: FormData) {
 
     let novaFotoId: ObjectId | undefined
     if (foto.file) {
-      novaFotoId = await salvarFoto(foto.file, _id, parsed.data.matricula, session.matricula)
+      novaFotoId = await salvarFoto(foto.file, { policialId: _id }, parsed.data.matricula, session.matricula)
       set.fotoId = novaFotoId
       changed.push('fotoId')
     } else if (removerFoto && current.fotoId) {

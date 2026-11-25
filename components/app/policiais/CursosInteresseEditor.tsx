@@ -14,9 +14,16 @@ interface CursosInteresseEditorProps {
   onChange: (value: string[]) => void
   opcoes: CursoInteresseOpcao[]
   error?: string
+  permitirCadastro?: boolean
 }
 
-export function CursosInteresseEditor({ value, onChange, opcoes: opcoesIniciais, error }: CursosInteresseEditorProps) {
+export function CursosInteresseEditor({
+  value,
+  onChange,
+  opcoes: opcoesIniciais,
+  error,
+  permitirCadastro = true,
+}: CursosInteresseEditorProps) {
   const [opcoes, setOpcoes] = useState(opcoesIniciais)
   const [selecionado, setSelecionado] = useState('')
   const [novoAberto, setNovoAberto] = useState(false)
@@ -122,19 +129,23 @@ export function CursosInteresseEditor({ value, onChange, opcoes: opcoesIniciais,
           Adicionar
         </Button>
       </div>
-      <Button type="button" variant="ghost" onClick={() => setNovoAberto(true)}>
-        <Plus className="h-4 w-4" />
-        Cadastrar curso no catálogo
-      </Button>
+      {permitirCadastro && (
+        <>
+          <Button type="button" variant="ghost" onClick={() => setNovoAberto(true)}>
+            <Plus className="h-4 w-4" />
+            Cadastrar curso no catálogo
+          </Button>
 
-      <CursoInteresseDialog
-        open={novoAberto}
-        onOpenChange={setNovoAberto}
-        onSalvo={(curso) => {
-          setOpcoes((atuais) => [...atuais, curso])
-          onChange([...value, curso._id])
-        }}
-      />
+          <CursoInteresseDialog
+            open={novoAberto}
+            onOpenChange={setNovoAberto}
+            onSalvo={(curso) => {
+              setOpcoes((atuais) => [...atuais, curso])
+              onChange([...value, curso._id])
+            }}
+          />
+        </>
+      )}
     </div>
   )
 }

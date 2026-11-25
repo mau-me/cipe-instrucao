@@ -4,7 +4,7 @@
 > telas, arquitetura, identidade visual, segurança e o plano de implementação por fases.
 > Fases entregues: **0** (base, login e usuários), **1** (fichas dos policiais), **2** (cursos, turmas
 > e participações) e **3** (avaliação física, configurações do TAF e painel), além dos **cursos de
-> interesse** ranqueados na ficha. O que já existe e o que
+> interesse** ranqueados na ficha e o **cadastro público** da ficha (link + pré-cadastros). O que já existe e o que
 > falta está resumido na [seção 13](#13-plano-de-implementação).
 
 ---
@@ -79,6 +79,9 @@ ficam espalhadas:
   - `requireAdmin()`: só admin.
 - Rotas só de admin ficam em `ADMIN_PATHS` no `middleware.ts` (hoje `/usuarios` e `/configuracoes`;
   incluir `/importar` quando for criada). Server Actions só de admin usam `requireActiveAdmin()`.
+- **Única rota pública além do login:** `/cadastro/[codigo]` (liberada no `middleware.ts`), onde o
+  policial preenche a própria ficha. A action dela, `enviarPreCadastroAction`, é a **única sem sessão**
+  e valida tudo sozinha (seção 6.1c).
 
 ---
 
@@ -104,12 +107,13 @@ Mesma stack do sistema de viaturas, para reaproveitar conhecimento e componentes
 app/
   layout.tsx                 fontes, tema, fundo marpat, Toaster
   login/page.tsx             login (matrícula → senha / primeiro acesso / reset)
+  cadastro/[codigo]/         ficha preenchida pelo próprio policial, sem login (pré-cadastro)
   (app)/layout.tsx           exige sessão e monta o layout com menu
   (app)/page.tsx             painel com indicadores (fase 3)
   (app)/policiais/...        fichas (fase 1)
   (app)/cursos/...           cursos, turmas e participações (fase 2)
   (app)/avaliacoes/          aplicação do TAF em lote (fase 3)
-  (app)/configuracoes/       validade e índices do TAF (admin, fase 3)
+  (app)/configuracoes/       link de cadastro público e validade/índices do TAF (admin)
   (app)/usuarios/            gestão de usuários (admin)
   (app)/importar/...         importação do efetivo por CSV (admin, fase 1b, a fazer)
   api/auth/{me,logout}       sessão
@@ -230,17 +234,27 @@ armazenamento).
 (número de registro do certificado; **o PDF não é armazenado**), `observacoes?`, auditoria.
 
 ### 5.7 `audit_logs` — auditoria
-`at`, `by` (matrícula), `action` (create, update, archive, restore, delete, import), `entity`
-(inclui `configuracao` para mudanças no TAF e `curso_interesse` para o catálogo de cursos de interesse),
+`at`, `by` (matrícula; `cadastro_publico` nos envios pelo link), `action` (create, update, archive,
+restore, delete, import, approve, reject), `entity` (inclui `configuracao` para mudanças no TAF e no
+link de cadastro, `curso_interesse` para o catálogo de cursos de interesse e `pre_cadastro`),
 `entityId`, `fields?` (nomes dos campos alterados, **sem os valores**, para não duplicar dado sensível).
 
 ### 5.8 GridFS — bucket `arquivos`
 Guarda **apenas fotos de policiais**.
-`metadata { contentType, tipo: 'foto', policialId, enviadoPor }`. No mongodb v7, o `contentType`
-vai em `metadata`. Ao trocar a foto, apagar a anterior.
+`metadata { contentType, tipo: 'foto', policialId | preCadastroId, enviadoPor }`. No mongodb v7, o
+`contentType` vai em `metadata`. Ao trocar a foto, apagar a anterior. A foto de um pré-cadastro
+aprovado passa a apontar para o `policialId` (`vincularFotoAoPolicial`); a de um rejeitado é apagada.
+
+### 5.8b `pre_cadastros` — fichas enviadas pelo link público
+`{ _id, dados (mesmo formato validado de `policialSchema`), fotoId?, ipHash, createdAt }`.
+`ipHash` = SHA-256 do IP + `JWT_SECRET` (limite de envios sem guardar o IP). O documento é
+**apagado** ao aprovar (vira ficha em `policiais`) ou rejeitar; o histórico fica em `audit_logs`.
 
 ### 5.9 `configuracoes` — parâmetros ajustáveis
-Documento único `{ _id: 'taf' }`, editado pelo admin:
+Documento `{ _id: 'cadastro_publico', ativo, codigo, updatedAt, updatedBy }`: liga/desliga o link
+público e guarda o código secreto da URL (`randomBytes(18)` em base64url). Sem documento = desligado.
+
+Documento `{ _id: 'taf' }`, editado pelo admin:
 
 ```js
 {
@@ -272,6 +286,7 @@ Documento único `{ _id: 'taf' }`, editado pelo admin:
 | `cursos_interesse` | `{ ativo: 1, nome: 1 }` |
 | `turmas` | `{ cursoId: 1, codigo: 1 }` único; `{ dataInicio: -1 }` |
 | `participacoes` | `{ turmaId: 1, policialId: 1 }` único; `{ policialId: 1 }`; `{ cursoId: 1, validoAte: 1 }` |
+| `pre_cadastros` | `{ 'dados.matricula': 1 }` único; `{ ipHash: 1, createdAt: -1 }` |
 | `audit_logs` | `{ entity: 1, entityId: 1, at: -1 }` |
 
 Criados por `npm run db:indexes` (`scripts/create-indexes.mjs`, idempotente).
@@ -318,6 +333,22 @@ iniciais de Policiais e Cursos.
 - Toda sessão de Server Action passa por `requireActiveUser()`: além do JWT, confere no banco se o
   usuário ainda está ativo.
 - A auditoria grava em `audit_logs` os nomes dos campos alterados em cada edição.
+
+### 6.1c Cadastro público da ficha (✅)
+- **Link** (`/configuracoes`, admin, card "Link de cadastro"): liga/desliga, mostra a URL
+  `/cadastro/<codigo>` com botão de copiar e permite **gerar um novo link** (o anterior para na hora).
+- **Formulário público** (`/cadastro/[codigo]`, sem login): o mesmo `PolicialForm` em modo `publico`,
+  com todas as seções da ficha; o catálogo de cursos de interesse mostra só os ativos e sem a opção de
+  cadastrar curso; sem sugestões de pelotão/função/armamento; declaração obrigatória de veracidade e
+  autorização; ao enviar, mostra "Ficha enviada!". Link errado ou desligado → "Link indisponível".
+- **Proteções do envio** (`enviarPreCadastroAction`): link ativo e código conferido em tempo
+  constante; campo-isca (honeypot) escondido; Zod; foto com o mesmo limite da ficha; até
+  `CADASTRO_POR_IP_HORA` (5) envios por IP por hora e no máximo `MAX_PRE_CADASTROS_PENDENTES` (300)
+  pendentes; matrícula que já tem ficha ou pré-cadastro é recusada com mensagem genérica.
+- **Revisão** (`/policiais/pre-cadastros`, logado): lista dos pendentes (também sinalizada em
+  Policiais e no Painel). Em `/policiais/pre-cadastros/[id]` o formulário vem preenchido, pode ser
+  corrigido e **"Aprovar e criar ficha"** cria a ficha (com a foto); **"Rejeitar"** apaga dados e foto.
+  Criar ficha manual com matrícula que tem pré-cadastro pendente é recusado (revise o pré-cadastro).
 
 ### 6.1b Importação do efetivo (🔮 P1, logo após a fase 1)
 O efetivo atual está numa planilha que será exportada depois. Importação por **CSV** em `/importar`
@@ -472,7 +503,7 @@ viaturas: o service worker em dev recarrega a página e apaga formulários.
 ## 8. Telas e navegação
 
 Menu lateral (desktop): **Painel**, **Policiais**, **Cursos e instruções**, **Aplicação do TAF** e,
-para admin, **Usuários** e **Configurações do TAF**. Barra inferior (celular): Painel, Policiais,
+para admin, **Usuários** e **Configurações**. Barra inferior (celular): Painel, Policiais,
 Cursos e TAF.
 
 ```
@@ -504,8 +535,10 @@ Policiais (celular)               Ficha (celular)
 | Rota | Acesso | Fase |
 |---|---|---|
 | `/login` | público | ✅ |
+| `/cadastro/[codigo]` (ficha preenchida pelo policial) | público, com código válido | ✅ |
 | `/` (painel com indicadores) | logado | ✅ |
 | `/policiais`, `/policiais/novo`, `/policiais/[id]`, `/policiais/[id]/editar` | logado | ✅ |
+| `/policiais/pre-cadastros`, `/policiais/pre-cadastros/[id]` | logado | ✅ |
 | `/cursos`, `/cursos/novo`, `/cursos/[id]`, `/cursos/[id]/editar` | logado | ✅ |
 | `/cursos/[id]/turmas/nova`, `/cursos/[id]/turmas/[turmaId]`, `/cursos/[id]/turmas/[turmaId]/editar` | logado | ✅ |
 | `/cursos/interesse`, `/cursos/interesse/[id]` (cursos de interesse e demanda) | logado | ✅ |
@@ -526,7 +559,8 @@ Policiais (celular)               Ficha (celular)
 | `actions/curso-interesse-actions.ts` ✅ | `listCursosInteresseAction()` (catálogo com demanda), `listCursosInteresseOpcoesAction()`, `getCursoInteresseAction(id)` (curso e interessados), `createCursoInteresseAction`, `updateCursoInteresseAction`, `setCursoInteresseAtivoAction`, `deleteOrDeactivateCursoInteresseAction` |
 | `actions/turma-actions.ts` ✅ | `getTurmaAction`, `sugerirCodigoTurmaAction`, `listPoliciaisOpcoesAction`, `createTurmaAction`, `updateTurmaAction`, `concluirTurmaAction(turmaId, dataFim?)`, `cancelarTurmaAction`, `reabrirTurmaAction`, `deleteTurmaAction(turmaId, codigoConfirmacao)`, `addParticipantesAction(turmaId, policialIds[])`, `updateParticipacoesAction(turmaId, linhas[])`, `removeParticipacaoAction`, `listParticipacoesPolicialAction(policialId)` |
 | `actions/importacao-actions.ts` | `previewImportacaoAction(formData)`, `confirmarImportacaoAction(previewId, modo)` (admin) |
-| `actions/config-actions.ts` ✅ | `getTafConfigAction()`, `updateTafConfigAction(dados)` (admin) |
+| `actions/config-actions.ts` ✅ | `getTafConfigAction()`, `updateTafConfigAction(dados)`, `getCadastroPublicoConfigAction()`, `setCadastroPublicoAtivoAction(ativo)`, `gerarNovoCodigoCadastroAction()` (admin) |
+| `actions/pre-cadastro-actions.ts` ✅ | `enviarPreCadastroAction(codigo, formData)` (**pública**), `listPreCadastrosAction()`, `contarPreCadastrosAction()`, `getPreCadastroAction(id)`, `aprovarPreCadastroAction(id, formData)`, `rejeitarPreCadastroAction(id)` |
 | `actions/painel-actions.ts` ✅ | `getIndicadoresAction()` |
 | `actions/audit-actions.ts` | `listAuditLogsAction(filtros)` (admin) |
 
@@ -580,7 +614,9 @@ O sistema guarda **dados pessoais** (CPF, contato, foto) e **dados pessoais sens
 - **Minimização:** sem endereço completo, sem dados bancários, sem diagnóstico médico (só
   "restrições" e alergias relevantes para a instrução).
 - **Acesso:**
-  - somente usuários autenticados;
+  - somente usuários autenticados, com uma exceção: o link de cadastro público (`/cadastro/[codigo]`),
+    que só **grava** um pré-cadastro e nunca mostra dados existentes. O código pode ser trocado e o
+    link desligado pelo admin; os envios passam por revisão antes de virar ficha;
   - **arquivos nunca públicos**: `/api/arquivos/[id]` exige sessão. Isso é diferente do sistema de
     viaturas, onde `/api/photos` é público.
 - **Auditoria:** toda alteração gera um registro em `audit_logs`, sem copiar valores sensíveis.
@@ -601,6 +637,7 @@ O plano gratuito do Atlas tem **512 MB por cluster**, agora **dividido com o sis
 |---|---|---|---|
 | Foto do policial (comprimida) | ~200 KB | 300 policiais | ~60 MB |
 | Documentos (fichas, avaliações, turmas, participações, logs) | ~2 KB | ~20 mil | ~40 MB |
+| Pré-cadastros pendentes (com foto) | ~200 KB | até 300 | ~60 MB no pior caso, liberados ao aprovar/rejeitar |
 
 - Com certificados registrados só pelo número e sem anexos, o sistema deve ficar abaixo de
   **~100 MB** mesmo com anos de histórico.
@@ -619,6 +656,7 @@ O plano gratuito do Atlas tem **512 MB por cluster**, agora **dividido com o sis
 - Catálogo de cursos, turmas, inscrição em lote, lançamento rápido, conclusão e validade (reciclagem).
 - Cursos de interesse (PMBA e outras instituições) ranqueados na ficha, com catálogo e demanda por curso.
 - Ficha com até 3 contatos de emergência, nivelamento na CIPE (mês/ano) e cursos já realizados.
+- Cadastro público da ficha por link (admin controla) com fila de pré-cadastros para revisão.
 - Avaliação física pela ficha e em lote, com validade e índices configuráveis pelo admin.
 - Painel com indicadores do efetivo ativo, com links para as listas filtradas.
 - Auditoria gravada em todas as mutações (ainda sem tela de consulta).
@@ -697,4 +735,5 @@ Respostas às questões levantadas antes da fase 1 (20/11/2026):
 | Pelotões/equipes | Texto livre | 5.2 |
 | Cursos de interesse (24/11/2026) | Catálogo próprio mantido por admin e usuários (nome, sigla, instituição); ranking sem limite; demanda por curso em `/cursos/interesse` | 5.2, 5.4b, 6.2b |
 | Ajustes na ficha (25/11/2026) | Até 3 contatos de emergência; mês/ano de nivelamento na CIPE; "Cursos já realizados" antes dos cursos de interesse; áreas de interesse e de instrutoria removidas (campos apagados ao salvar a ficha) | 5.2, 6.1 |
+| Cadastro público (25/11/2026) | Link com código gerido pelo admin; envio vira **pré-cadastro** revisado antes de virar ficha; o policial preenche todas as seções; matrícula existente é recusada com aviso | 6.1c, 5.8b, 11 |
 | Policiais como usuários | Fora do escopo inicial; pode ser adicionado depois (matrícula compatível com `users`) | 1, 5.2, fase 5 |

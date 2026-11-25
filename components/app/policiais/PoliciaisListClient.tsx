@@ -3,8 +3,9 @@
 import { useEffect, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
-import { Loader2, Plus, Search, Users } from 'lucide-react'
+import { Inbox, Loader2, Plus, Search, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
@@ -42,9 +43,10 @@ interface PoliciaisListClientProps {
   pelotoes: string[]
   cursos: { value: string; label: string }[]
   iniciais: FiltrosIniciais
+  preCadastrosPendentes: number
 }
 
-export function PoliciaisListClient({ pelotoes, cursos, iniciais }: PoliciaisListClientProps) {
+export function PoliciaisListClient({ pelotoes, cursos, iniciais, preCadastrosPendentes }: PoliciaisListClientProps) {
   const [q, setQ] = useState('')
   const [situacao, setSituacao] = useState<Situacao | ''>(iniciais.situacao)
   const [taf, setTaf] = useState<TafStatus | ''>(iniciais.taf)
@@ -80,10 +82,19 @@ export function PoliciaisListClient({ pelotoes, cursos, iniciais }: PoliciaisLis
         title="Policiais"
         description="Fichas individuais do efetivo"
         action={
-          <Button render={<Link href="/policiais/novo" />}>
-            <Plus className="h-4 w-4" />
-            Nova ficha
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {preCadastrosPendentes > 0 && (
+              <Button render={<Link href="/policiais/pre-cadastros" />} variant="outline">
+                <Inbox className="h-4 w-4" />
+                Pré-cadastros
+                <Badge className="ml-0.5 tabular-nums">{preCadastrosPendentes}</Badge>
+              </Button>
+            )}
+            <Button render={<Link href="/policiais/novo" />}>
+              <Plus className="h-4 w-4" />
+              Nova ficha
+            </Button>
+          </div>
         }
       />
 

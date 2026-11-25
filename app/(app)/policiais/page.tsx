@@ -1,5 +1,6 @@
 import { listSugestoesAction } from '@/actions/policial-actions'
 import { listCursosOpcoesAction } from '@/actions/curso-actions'
+import { contarPreCadastrosAction } from '@/actions/pre-cadastro-actions'
 import { PoliciaisListClient, type FiltrosIniciais } from '@/components/app/policiais/PoliciaisListClient'
 import { SITUACAO_VALUES, type Situacao } from '@/lib/domain'
 import type { TafStatus } from '@/lib/taf'
@@ -10,7 +11,11 @@ const TAF_VALORES: TafStatus[] = ['em_dia', 'vencido', 'sem_registro']
 const RECICLAGEM_VALORES = ['vencida', 'vencendo'] as const
 
 export default async function PoliciaisPage({ searchParams }: { searchParams: SearchParams }) {
-  const [{ pelotoes }, cursos] = await Promise.all([listSugestoesAction(), listCursosOpcoesAction()])
+  const [{ pelotoes }, cursos, preCadastrosPendentes] = await Promise.all([
+    listSugestoesAction(),
+    listCursosOpcoesAction(),
+    contarPreCadastrosAction(),
+  ])
   const iniciais: FiltrosIniciais = {
     cursoId: cursos.some((curso) => curso.value === searchParams.curso) ? searchParams.curso! : '',
     situacao: (SITUACAO_VALUES as readonly string[]).includes(searchParams.situacao ?? '')
@@ -21,5 +26,12 @@ export default async function PoliciaisPage({ searchParams }: { searchParams: Se
       ? (searchParams.reciclagem as 'vencida' | 'vencendo')
       : '',
   }
-  return <PoliciaisListClient pelotoes={pelotoes} cursos={cursos} iniciais={iniciais} />
+  return (
+    <PoliciaisListClient
+      pelotoes={pelotoes}
+      cursos={cursos}
+      iniciais={iniciais}
+      preCadastrosPendentes={preCadastrosPendentes}
+    />
+  )
 }
