@@ -167,7 +167,8 @@ function toPayload(state: FormState, comSugestoes: boolean) {
     cursosExternos: state.cursosExternos.map(({ origem, ...curso }) => ({
       ...curso,
       nome: origem ? curso.nome : '',
-      cargaHoraria: curso.cargaHoraria ? Number(curso.cargaHoraria) : '',
+      cargaHoraria: origem === ORIGEM_OUTRO && curso.cargaHoraria ? Number(curso.cargaHoraria) : '',
+      certificadoNumero: origem === ORIGEM_OUTRO ? curso.certificadoNumero : '',
     })),
   }
 }
@@ -230,7 +231,16 @@ export function PolicialForm({ policial, sugestoes, cursosInteresseOpcoes, varia
       'cursosExternos',
       form.cursosExternos.map((curso) => {
         if (curso.id !== id) return curso
-        if (opcao) return { ...curso, origem, nome: nomeDoCatalogo(opcao), instituicao: opcao.instituicao }
+        if (opcao) {
+          return {
+            ...curso,
+            origem,
+            nome: nomeDoCatalogo(opcao),
+            instituicao: opcao.instituicao,
+            cargaHoraria: '',
+            certificadoNumero: '',
+          }
+        }
         if (curso.origem && curso.origem !== ORIGEM_OUTRO) return { ...curso, origem, nome: '', instituicao: '' }
         return { ...curso, origem }
       })
@@ -815,35 +825,41 @@ export function PolicialForm({ policial, sugestoes, cursosInteresseOpcoes, varia
                   </p>
                 )
               )}
-              <FormField
-                label="Carga horária (h)"
-                htmlFor={`curso-${curso.id}-ch`}
-                error={err(`cursosExternos.${index}.cargaHoraria`)}
-              >
-                <Input
-                  id={`curso-${curso.id}-ch`}
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  value={curso.cargaHoraria}
-                  onChange={(event) => updateCurso(curso.id, 'cargaHoraria', event.target.value)}
-                />
-              </FormField>
-              <FormField label="Conclusão" htmlFor={`curso-${curso.id}-conclusao`}>
-                <Input
-                  id={`curso-${curso.id}-conclusao`}
-                  type="date"
-                  value={curso.conclusao}
-                  onChange={(event) => updateCurso(curso.id, 'conclusao', event.target.value)}
-                />
-              </FormField>
-              <FormField label="Nº do certificado" htmlFor={`curso-${curso.id}-certificado`}>
-                <Input
-                  id={`curso-${curso.id}-certificado`}
-                  value={curso.certificadoNumero}
-                  onChange={(event) => updateCurso(curso.id, 'certificadoNumero', event.target.value)}
-                />
-              </FormField>
+              {curso.origem === ORIGEM_OUTRO && (
+                <FormField
+                  label="Carga horária (h)"
+                  htmlFor={`curso-${curso.id}-ch`}
+                  error={err(`cursosExternos.${index}.cargaHoraria`)}
+                >
+                  <Input
+                    id={`curso-${curso.id}-ch`}
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    value={curso.cargaHoraria}
+                    onChange={(event) => updateCurso(curso.id, 'cargaHoraria', event.target.value)}
+                  />
+                </FormField>
+              )}
+              {curso.origem && (
+                <FormField label="Conclusão" htmlFor={`curso-${curso.id}-conclusao`}>
+                  <Input
+                    id={`curso-${curso.id}-conclusao`}
+                    type="date"
+                    value={curso.conclusao}
+                    onChange={(event) => updateCurso(curso.id, 'conclusao', event.target.value)}
+                  />
+                </FormField>
+              )}
+              {curso.origem === ORIGEM_OUTRO && (
+                <FormField label="Nº do certificado" htmlFor={`curso-${curso.id}-certificado`}>
+                  <Input
+                    id={`curso-${curso.id}-certificado`}
+                    value={curso.certificadoNumero}
+                    onChange={(event) => updateCurso(curso.id, 'certificadoNumero', event.target.value)}
+                  />
+                </FormField>
+              )}
               <div className="flex items-end">
                 <Button
                   type="button"

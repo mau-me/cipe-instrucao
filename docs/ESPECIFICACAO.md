@@ -187,7 +187,7 @@ de opções (situação, áreas, tipos de capacitação etc.) também ficam lá.
 | Formação | `formacao.escolaridade?`, `formacao.cursoSuperior?` | |
 | Saúde | `saude.planoOperadora?`, `planoNome?`, `planoCarteira?`, `planoValidade?`, `alergias?`, `restricoes?` | **dado sensível** (ver seção 11) |
 | Habilitações | `habilitacoes.cnhCategoria?`, `cnhValidade?`, `armamentos[]` (ex.: "Pistola .40", "Fuzil 5.56") | |
-| Cursos externos | `cursosExternos[] { id, nome, instituicao, cargaHoraria?, conclusao?, certificadoNumero? }` | cursos **já realizados** fora da CIPE (PMBA ou outras instituições); certificado só pelo número de registro. No formulário, o curso é escolhido do catálogo `cursos_interesse` (nome e instituição copiados; demais campos opcionais) ou digitado em "Outro curso (não listado)" |
+| Cursos externos | `cursosExternos[] { id, nome, instituicao, cargaHoraria?, conclusao?, certificadoNumero? }` | cursos **já realizados** fora da CIPE (PMBA ou outras instituições); certificado só pelo número de registro. No formulário, o curso é escolhido do catálogo `cursos_interesse` (nome e instituição copiados; só a data de conclusão é pedida, sem carga horária nem certificado) ou digitado em "Outro curso (não listado)" |
 | Cursos de interesse | `cursosInteresse?: ObjectId[]` (ids de `cursos_interesse`) | cursos que o policial **quer fazer**, em ordem de prioridade: o índice 0 é o que ele mais quer |
 | Avaliação física | `ultimaAvaliacaoFisica { avaliacaoId, data, resultado }` | cópia da mais recente, para listas e alertas |
 | Outros | `observacoes?`, `arquivado` | |
@@ -320,7 +320,8 @@ iniciais de Policiais e Cursos.
   - foto pela câmera ou galeria, com compressão (`compressImage` em `lib/utils.ts`) e a orientação
     "Foto Fardado com Uniforme C4, Sem Cobertura e Sem Colete";
   - em Cursos já realizados, cada curso é escolhido do catálogo de cursos de interesse ou como
-    "Outro curso (não listado)", com nome e instituição digitados.
+    "Outro curso (não listado)", com nome e instituição digitados. Do catálogo, só a data de
+    conclusão é pedida; em "Outro", também carga horária e nº do certificado.
 - **Ficha** (`/policiais/[id]`), com cabeçalho (foto, patente, nome de guerra, matrícula, situação)
   e abas:
   - **Dados:** identificação, funcional (com nivelamento), contato, contatos de emergência, formação,
