@@ -19,7 +19,7 @@ import { FieldSelect } from '@/components/app/FieldSelect'
 import { FormField, issuesToErrors } from '@/components/app/FormField'
 import { createAvaliacaoAction, updateAvaliacaoAction, type AvaliacaoPlain } from '@/actions/avaliacao-actions'
 import { avaliacaoSchema } from '@/lib/validation'
-import { RESULTADO_TAF_OPTIONS, TIPO_AVALIACAO_OPTIONS, type TafIndice } from '@/lib/domain'
+import { RESULTADO_TAF_OPTIONS, type TafIndice } from '@/lib/domain'
 import { toDateInput } from '@/lib/format'
 import { indicesDoFormulario, numeroOuVazio } from './indices'
 
@@ -34,7 +34,6 @@ interface AvaliacaoDialogProps {
 
 type FormState = {
   data: string
-  tipo: string
   resultado: string
   valores: Record<string, string>
   conceito: string
@@ -45,7 +44,6 @@ type FormState = {
 function inicial(avaliacao?: AvaliacaoPlain): FormState {
   return {
     data: toDateInput(avaliacao?.data) || toDateInput(new Date()),
-    tipo: avaliacao?.tipo ?? 'taf',
     resultado: avaliacao?.resultado ?? '',
     valores: Object.fromEntries(
       Object.entries(avaliacao?.indices ?? {}).map(([chave, valor]) => [chave, String(valor).replace('.', ',')])
@@ -80,7 +78,6 @@ function Conteudo({ onOpenChange, policialId, nomeGuerra, indices, avaliacao }: 
     event.preventDefault()
     const payload = {
       data: form.data,
-      tipo: form.tipo,
       resultado: form.resultado,
       indices: Object.fromEntries(campos.map((campo) => [campo.chave, numeroOuVazio(form.valores[campo.chave] ?? '')])),
       conceito: form.conceito,
@@ -122,10 +119,7 @@ function Conteudo({ onOpenChange, policialId, nomeGuerra, indices, avaliacao }: 
         <FormField label="Data" htmlFor="av-data" error={errors.data}>
           <Input id="av-data" type="date" value={form.data} onChange={(event) => set('data', event.target.value)} />
         </FormField>
-        <FormField label="Tipo" htmlFor="av-tipo" error={errors.tipo}>
-          <FieldSelect id="av-tipo" value={form.tipo} onValueChange={(value) => set('tipo', value)} options={TIPO_AVALIACAO_OPTIONS} />
-        </FormField>
-        <FormField label="Resultado" htmlFor="av-resultado" error={errors.resultado} className="sm:col-span-2">
+        <FormField label="Resultado" htmlFor="av-resultado" error={errors.resultado}>
           <FieldSelect
             id="av-resultado"
             value={form.resultado}

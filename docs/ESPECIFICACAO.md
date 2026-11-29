@@ -201,10 +201,12 @@ cursos de formação ou idiomas). A `matricula` do policial usa o mesmo formato 
 para permitir no futuro vincular uma conta de acesso à ficha sem migração.
 
 ### 5.3 `avaliacoes_fisicas` — histórico
-`policialId`, `data`, `tipo` (TAF, teste de aptidão, outro), `resultado` (apto, apto com restrição,
+`policialId`, `data`, `resultado` (apto, apto com restrição,
 inapto, dispensado), `indices` (mapa `chave → valor numérico`, conforme os índices configurados em
 5.9), `conceito?`, `avaliador?`, `observacoes?`, auditoria.
 
+- Toda avaliação física é um **TAF** (não há campo de tipo). Registros antigos com `tipo` perdem o
+  campo ao serem editados.
 - Ao criar, editar ou excluir uma avaliação, recalcular `policiais.ultimaAvaliacaoFisica`.
 - Os índices **não são fixos no código**. O formulário mostra os índices ativos da configuração.
   Avaliações antigas guardam as chaves que tinham na época; se um índice for desativado, o valor
@@ -443,7 +445,7 @@ Cursos e instruções **não** terão importação: serão cadastrados manualmen
 - **Ficha, aba Avaliação física:** última avaliação em destaque (data, resultado, índices, avaliador)
   e histórico, com lançar, editar e excluir. O formulário mostra os índices ativos e, ao editar, também
   os desativados que já têm valor naquela avaliação.
-- **Aplicação do TAF** (`/avaliacoes`, também na barra inferior como "TAF"): data, tipo e avaliador
+- **Aplicação do TAF** (`/avaliacoes`, também na barra inferior como "TAF"): data e avaliador
   uma vez; policiais adicionados pelo seletor (busca e pelotão) ou pelo atalho "quem está sem TAF em
   dia"; uma linha por policial com resultado e um campo por índice ativo; "marcar todos como".
   Todas as linhas exigem resultado; índices em branco ficam sem valor.

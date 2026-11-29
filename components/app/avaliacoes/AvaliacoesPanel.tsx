@@ -21,7 +21,7 @@ import { TafBadge } from '@/components/app/policiais/StatusBadges'
 import { AvaliacaoDialog } from './AvaliacaoDialog'
 import { formatarIndice } from './indices'
 import { deleteAvaliacaoAction, type AvaliacaoPlain } from '@/actions/avaliacao-actions'
-import { RESULTADO_TAF_OPTIONS, TIPO_AVALIACAO_OPTIONS, type TafIndice } from '@/lib/domain'
+import { RESULTADO_TAF_OPTIONS, type TafIndice } from '@/lib/domain'
 import { formatDate, optionLabel } from '@/lib/format'
 import type { TafStatus } from '@/lib/taf'
 
@@ -53,10 +53,10 @@ function Indices({ avaliacao, indices }: { avaliacao: AvaliacaoPlain; indices: T
 
 function Detalhes({ avaliacao }: { avaliacao: AvaliacaoPlain }) {
   const partes = [
-    optionLabel(TIPO_AVALIACAO_OPTIONS, avaliacao.tipo),
     avaliacao.conceito ? `Conceito ${avaliacao.conceito}` : null,
     avaliacao.avaliador ? `Avaliador: ${avaliacao.avaliador}` : null,
   ].filter(Boolean)
+  if (partes.length === 0) return null
   return <p className="text-sm text-muted-foreground">{partes.join(' · ')}</p>
 }
 

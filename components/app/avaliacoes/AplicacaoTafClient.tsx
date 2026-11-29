@@ -17,7 +17,7 @@ import { SeletorPoliciais } from '@/components/app/policiais/SeletorPoliciais'
 import { createAvaliacoesEmLoteAction } from '@/actions/avaliacao-actions'
 import type { PolicialListItem } from '@/actions/policial-actions'
 import { avaliacaoLoteSchema } from '@/lib/validation'
-import { RESULTADO_TAF_OPTIONS, TIPO_AVALIACAO_OPTIONS, type TafIndice } from '@/lib/domain'
+import { RESULTADO_TAF_OPTIONS, type TafIndice } from '@/lib/domain'
 import { TAF_STATUS_LABELS } from '@/lib/taf'
 import { toDateInput } from '@/lib/format'
 import { numeroOuVazio } from './indices'
@@ -32,7 +32,6 @@ interface AplicacaoTafClientProps {
 export function AplicacaoTafClient({ policiais, indices }: AplicacaoTafClientProps) {
   const router = useRouter()
   const [data, setData] = useState(() => toDateInput(new Date()))
-  const [tipo, setTipo] = useState('taf')
   const [avaliador, setAvaliador] = useState('')
   const [linhas, setLinhas] = useState<Linha[]>([])
   const [erros, setErros] = useState<Record<string, string>>({})
@@ -83,7 +82,7 @@ export function AplicacaoTafClient({ policiais, indices }: AplicacaoTafClientPro
         novosErros[linha.policialId] = 'Digite só números positivos nos índices'
       return { policialId: linha.policialId, resultado: linha.resultado, indices: indicesLinha }
     })
-    const payload = { data, tipo, avaliador, linhas: payloadLinhas }
+    const payload = { data, avaliador, linhas: payloadLinhas }
     const parsed = avaliacaoLoteSchema.safeParse(payload)
     const issueData = parsed.success ? undefined : parsed.error.issues.find((issue) => issue.path[0] === 'data')
     setErroData(issueData?.message)
@@ -117,10 +116,7 @@ export function AplicacaoTafClient({ policiais, indices }: AplicacaoTafClientPro
         <FormField label="Data" htmlFor="lote-data" error={erroData}>
           <Input id="lote-data" type="date" value={data} onChange={(event) => setData(event.target.value)} />
         </FormField>
-        <FormField label="Tipo" htmlFor="lote-tipo">
-          <FieldSelect id="lote-tipo" value={tipo} onValueChange={setTipo} options={TIPO_AVALIACAO_OPTIONS} />
-        </FormField>
-        <FormField label="Avaliador" htmlFor="lote-avaliador" hint="Opcional" className="sm:col-span-2">
+        <FormField label="Avaliador" htmlFor="lote-avaliador" hint="Opcional">
           <Input id="lote-avaliador" value={avaliador} onChange={(event) => setAvaliador(event.target.value)} />
         </FormField>
       </FormSection>

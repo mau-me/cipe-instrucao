@@ -66,12 +66,6 @@ export const RESULTADO_TAF_OPTIONS = [
   { value: 'dispensado', label: 'Dispensado' },
 ] as const
 
-export const TIPO_AVALIACAO_OPTIONS = [
-  { value: 'taf', label: 'TAF' },
-  { value: 'teste_aptidao', label: 'Teste de aptidão' },
-  { value: 'outro', label: 'Outro' },
-] as const
-
 export const SEXO_OPTIONS = [
   { value: 'M', label: 'Masculino' },
   { value: 'F', label: 'Feminino' },
@@ -85,7 +79,6 @@ export type TipoCapacitacao = (typeof TIPO_CAPACITACAO_OPTIONS)[number]['value']
 export type StatusTurma = (typeof STATUS_TURMA_OPTIONS)[number]['value']
 export type StatusParticipacao = (typeof STATUS_PARTICIPACAO_OPTIONS)[number]['value']
 export type ResultadoTaf = (typeof RESULTADO_TAF_OPTIONS)[number]['value']
-export type TipoAvaliacao = (typeof TIPO_AVALIACAO_OPTIONS)[number]['value']
 
 function valuesOf<T extends string>(options: readonly { value: T }[]) {
   return options.map((option) => option.value) as [T, ...T[]]
@@ -98,7 +91,6 @@ export const TIPO_CAPACITACAO_VALUES = valuesOf(TIPO_CAPACITACAO_OPTIONS)
 export const STATUS_TURMA_VALUES = valuesOf(STATUS_TURMA_OPTIONS)
 export const STATUS_PARTICIPACAO_VALUES = valuesOf(STATUS_PARTICIPACAO_OPTIONS)
 export const RESULTADO_TAF_VALUES = valuesOf(RESULTADO_TAF_OPTIONS)
-export const TIPO_AVALIACAO_VALUES = valuesOf(TIPO_AVALIACAO_OPTIONS)
 export const TIPO_SANGUINEO_VALUES = [...TIPO_SANGUINEO_OPTIONS] as [TipoSanguineo, ...TipoSanguineo[]]
 
 export interface Auditoria {
@@ -191,7 +183,6 @@ export interface AvaliacaoFisicaDoc extends Auditoria {
   _id: ObjectId
   policialId: ObjectId
   data: Date
-  tipo: TipoAvaliacao
   resultado: ResultadoTaf
   indices: Record<string, number>
   conceito?: string

@@ -8,12 +8,11 @@ import { getTafConfig } from '@/lib/config'
 import { avaliacaoLoteSchema, avaliacaoSchema } from '@/lib/validation'
 import { logAudit, logAuditMany } from '@/lib/audit'
 import { firstIssue } from '@/lib/serialize'
-import type { AvaliacaoFisicaDoc, PolicialDoc, ResultadoTaf, TipoAvaliacao } from '@/lib/domain'
+import type { AvaliacaoFisicaDoc, PolicialDoc, ResultadoTaf } from '@/lib/domain'
 
 export type AvaliacaoPlain = {
   _id: string
   data: string
-  tipo: TipoAvaliacao
   resultado: ResultadoTaf
   indices: Record<string, number>
   conceito?: string
@@ -26,7 +25,6 @@ function plain(doc: AvaliacaoFisicaDoc): AvaliacaoPlain {
   return {
     _id: doc._id.toString(),
     data: doc.data.toISOString(),
-    tipo: doc.tipo,
     resultado: doc.resultado,
     indices: doc.indices ?? {},
     conceito: doc.conceito,
@@ -137,7 +135,7 @@ export async function updateAvaliacaoAction(id: string, input: unknown) {
       (key) => JSON.stringify(dados[key] ?? null) !== JSON.stringify(atual[key] ?? null)
     )
     const set: Record<string, unknown> = { updatedAt: new Date(), updatedBy: session.matricula }
-    const unset: Record<string, ''> = {}
+    const unset: Record<string, ''> = 'tipo' in atual ? { tipo: '' } : {}
     for (const [key, value] of Object.entries(dados)) {
       if (value === undefined) unset[key] = ''
       else set[key] = value
@@ -178,7 +176,7 @@ export async function createAvaliacoesEmLoteAction(input: unknown) {
     const session = await requireActiveUser()
     const parsed = avaliacaoLoteSchema.safeParse(input)
     if (!parsed.success) return { error: firstIssue(parsed.error) }
-    const { data, tipo, avaliador, linhas } = parsed.data
+    const { data, avaliador, linhas } = parsed.data
 
     const ids = linhas.map((linha) => linha.policialId)
     if (new Set(ids).size !== ids.length) return { error: 'Há policiais repetidos na lista' }
@@ -196,7 +194,6 @@ export async function createAvaliacoesEmLoteAction(input: unknown) {
       _id: new ObjectId(),
       policialId: new ObjectId(linha.policialId),
       data,
-      tipo,
       resultado: linha.resultado,
       indices: filtrarIndices(linha.indices, permitidas),
       ...(avaliador ? { avaliador } : {}),

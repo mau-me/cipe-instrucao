@@ -7,7 +7,6 @@ import {
   SUGERIDO_PREFIXO,
   ESCOLARIDADE_VALUES,
   RESULTADO_TAF_VALUES,
-  TIPO_AVALIACAO_VALUES,
   SITUACAO_VALUES,
   STATUS_PARTICIPACAO_VALUES,
   STATUS_TURMA_VALUES,
@@ -363,7 +362,6 @@ const dataAvaliacao = z
 
 export const avaliacaoSchema = z.object({
   data: dataAvaliacao,
-  tipo: z.enum(TIPO_AVALIACAO_VALUES, 'Tipo obrigatório'),
   resultado: z.enum(RESULTADO_TAF_VALUES, 'Informe o resultado'),
   indices: indicesSchema,
   conceito: optionalText(40),
@@ -380,7 +378,6 @@ export const avaliacaoLinhaLoteSchema = z.object({
 
 export const avaliacaoLoteSchema = z.object({
   data: dataAvaliacao,
-  tipo: z.enum(TIPO_AVALIACAO_VALUES, 'Tipo obrigatório'),
   avaliador: optionalText(120),
   linhas: z.array(avaliacaoLinhaLoteSchema).min(1, 'Adicione ao menos um policial').max(500),
 })
