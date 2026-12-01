@@ -173,7 +173,11 @@ function toPayload(state: FormState, comSugestoes: boolean) {
   }
 }
 
-export type PolicialFormVariante = { tipo: 'publico'; codigo: string } | { tipo: 'aprovacao'; preCadastroId: string }
+export type IdentificacaoCarga = { matricula: string; nomeCompleto: string; patente: string }
+
+export type PolicialFormVariante =
+  | { tipo: 'publico'; codigo: string; identificacao: IdentificacaoCarga; onTrocarMatricula: () => void }
+  | { tipo: 'aprovacao'; preCadastroId: string }
 
 interface PolicialFormProps {
   policial?: FichaInicial
@@ -189,7 +193,10 @@ export function PolicialForm({ policial, sugestoes, cursosInteresseOpcoes, varia
   const [aceite, setAceite] = useState(false)
   const [enviado, setEnviado] = useState(false)
   const iscaRef = useRef<HTMLInputElement>(null)
-  const [form, setForm] = useState<FormState>(() => fromPolicial(policial, cursosInteresseOpcoes.filter((opcao) => opcao.ativo)))
+  const [form, setForm] = useState<FormState>(() => ({
+    ...fromPolicial(policial, cursosInteresseOpcoes.filter((opcao) => opcao.ativo)),
+    ...(variante?.tipo === 'publico' ? variante.identificacao : {}),
+  }))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [fotoFile, setFotoFile] = useState<File | null>(null)
   const [fotoPreview, setFotoPreview] = useState<string | undefined>()
@@ -333,7 +340,7 @@ export function PolicialForm({ policial, sugestoes, cursosInteresseOpcoes, varia
         toast.error(res.error)
         return
       }
-      toast.success(variante ? 'Pré-cadastro aprovado e ficha criada' : isEdit ? 'Ficha atualizada' : 'Ficha cadastrada')
+      toast.success(variante ? 'Pré-cadastro aprovado' : isEdit ? 'Ficha atualizada' : 'Ficha cadastrada')
       router.push(`/policiais/${res.id}`)
       router.refresh()
     })
@@ -398,13 +405,22 @@ export function PolicialForm({ policial, sugestoes, cursosInteresseOpcoes, varia
 
       <FormSection title="Identificação">
         <FormField label="Matrícula" htmlFor="matricula" error={err('matricula')}>
-          <Input
-            id="matricula"
-            value={form.matricula}
-            onChange={(event) => set('matricula', event.target.value)}
-            autoComplete="off"
-            inputMode="numeric"
-          />
+          {variante?.tipo === 'publico' ? (
+            <div className="flex gap-2">
+              <Input id="matricula" value={form.matricula} readOnly className="bg-muted" />
+              <Button type="button" variant="outline" onClick={variante.onTrocarMatricula}>
+                Trocar
+              </Button>
+            </div>
+          ) : (
+            <Input
+              id="matricula"
+              value={form.matricula}
+              onChange={(event) => set('matricula', event.target.value)}
+              autoComplete="off"
+              inputMode="numeric"
+            />
+          )}
         </FormField>
         <FormField label="Patente" htmlFor="patente" error={err('patente')}>
           <FieldSelect
@@ -984,7 +1000,7 @@ export function PolicialForm({ policial, sugestoes, cursosInteresseOpcoes, varia
           {publico
             ? 'Enviar ficha'
             : variante?.tipo === 'aprovacao'
-              ? 'Aprovar e criar ficha'
+              ? 'Aprovar ficha'
               : isEdit
                 ? 'Salvar alterações'
                 : 'Cadastrar ficha'}

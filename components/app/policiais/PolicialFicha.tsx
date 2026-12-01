@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { FotoPolicial } from './FotoPolicial'
-import { ArquivadoBadge, SituacaoBadge, TafBadge } from './StatusBadges'
+import { ArquivadoBadge, FichaIncompletaBadge, SituacaoBadge, TafBadge } from './StatusBadges'
 import { PolicialAcoes } from './PolicialAcoes'
 import { StatusParticipacaoBadge, ValidadeBadge } from '@/components/app/cursos/CursoBadges'
 import type { PolicialPlain } from '@/actions/policial-actions'
@@ -14,7 +14,7 @@ import type { CursoInteresseOpcao } from '@/actions/curso-interesse-actions'
 import { AvaliacoesPanel } from '@/components/app/avaliacoes/AvaliacoesPanel'
 import { ESCOLARIDADE_OPTIONS, SEXO_OPTIONS, type TafIndice } from '@/lib/domain'
 import { formatCpf } from '@/lib/cpf'
-import { formatDate, formatMesAno, optionLabel } from '@/lib/format'
+import { formatDate, formatMesAno, nomeExibicao, optionLabel } from '@/lib/format'
 import type { TafStatus } from '@/lib/taf'
 
 function Info({ label, value }: { label: string; value?: string | number | null }) {
@@ -77,15 +77,16 @@ export function PolicialFicha({
       <Card>
         <CardContent className="space-y-4">
           <div className="flex items-start gap-4">
-            <FotoPolicial fotoId={policial.fotoId} nome={policial.nomeGuerra} className="size-24 text-2xl sm:size-28" />
+            <FotoPolicial fotoId={policial.fotoId} nome={nomeExibicao(policial)} className="size-24 text-2xl sm:size-28" />
             <div className="min-w-0 flex-1 space-y-1.5">
               <p className="text-sm font-semibold text-muted-foreground">{policial.patente}</p>
-              <h1 className="prefixo break-words text-[2.5rem]">{policial.nomeGuerra}</h1>
+              <h1 className="prefixo break-words text-[2.5rem]">{nomeExibicao(policial)}</h1>
               <p className="text-sm text-muted-foreground">{policial.nomeCompleto}</p>
               <p className="text-sm tabular-nums">Matrícula {policial.matricula}</p>
               <div className="flex flex-wrap gap-1.5 pt-1">
                 <SituacaoBadge situacao={policial.situacao} />
                 <TafBadge status={taf} />
+                {policial.cadastroPendente && <FichaIncompletaBadge />}
                 {policial.arquivado && <ArquivadoBadge />}
               </div>
             </div>
@@ -93,7 +94,7 @@ export function PolicialFicha({
           <PolicialAcoes
             id={policial._id}
             matricula={policial.matricula}
-            nomeGuerra={policial.nomeGuerra}
+            nomeGuerra={nomeExibicao(policial)}
             arquivado={policial.arquivado}
           />
         </CardContent>
@@ -281,7 +282,7 @@ export function PolicialFicha({
         <TabsContent value="taf" className="space-y-4 pt-2">
           <AvaliacoesPanel
             policialId={policial._id}
-            nomeGuerra={`${policial.patente} ${policial.nomeGuerra}`}
+            nomeGuerra={`${policial.patente} ${nomeExibicao(policial)}`}
             avaliacoes={avaliacoes}
             indices={tafIndices}
             taf={taf}

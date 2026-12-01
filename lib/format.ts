@@ -34,8 +34,12 @@ export function optionLabel<T extends string>(
   return options.find((option) => option.value === value)?.label ?? value
 }
 
-export function initials(nome: string): string {
-  return nome
+export function nomeExibicao(policial: { nomeGuerra?: string; nomeCompleto?: string }): string {
+  return policial.nomeGuerra || policial.nomeCompleto || ''
+}
+
+export function initials(nome: string | undefined): string {
+  return (nome ?? '')
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)

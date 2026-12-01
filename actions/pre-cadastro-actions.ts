@@ -6,14 +6,16 @@ import { revalidatePath } from 'next/cache'
 import { ObjectId } from 'mongodb'
 import { connectToDatabase } from '@/lib/mongodb'
 import { requireActiveUser } from '@/lib/auth'
-import { preCadastroSchema } from '@/lib/validation'
+import { policialSchema, preCadastroSchema } from '@/lib/validation'
 import { logAudit } from '@/lib/audit'
 import { getCadastroPublicoConfig } from '@/lib/config'
 import { mesmoCodigo } from '@/lib/cadastro-publico'
 import { deleteArquivo, vincularFotoAoPolicial } from '@/lib/gridfs'
-import { toPlain, isDuplicateKey } from '@/lib/serialize'
+import { firstIssue, toPlain, isDuplicateKey } from '@/lib/serialize'
 import {
+  completarFichaCarga,
   criarCursosSugeridos,
+  fichaDaCarga,
   getFoto,
   inserirPolicial,
   matriculaEmUso,
@@ -22,12 +24,22 @@ import {
   substituirSugeridos,
   type PreCadastroDoc,
 } from '@/lib/policial-ficha'
-import { CADASTRO_POR_IP_HORA, MAX_PRE_CADASTROS_PENDENTES, SUGERIDO_PREFIXO } from '@/lib/domain'
+import {
+  CADASTRO_POR_IP_HORA,
+  CONSULTAS_POR_IP_HORA,
+  MAX_PRE_CADASTROS_PENDENTES,
+  SUGERIDO_PREFIXO,
+} from '@/lib/domain'
 import type { FichaInicial } from '@/actions/policial-actions'
 
 const COLECAO = 'pre_cadastros'
 const ENVIADO_POR = 'cadastro_publico'
-const MATRICULA_EM_USO = 'Já existe cadastro com essa matrícula. Procure a Coordenação de Instrução.'
+const LINK_INDISPONIVEL = 'Este link de cadastro não está mais disponível. Procure a Coordenação de Instrução.'
+const MENSAGEM_CARGA = {
+  nao_encontrada: 'Matrícula não encontrada. Procure a Coordenação de Instrução.',
+  completa: 'Esta matrícula já tem ficha. Procure a Coordenação de Instrução.',
+  enviada: 'Sua ficha já foi enviada e aguarda revisão da Coordenação de Instrução.',
+} as const
 
 export type PreCadastroListItem = {
   _id: string
@@ -58,6 +70,43 @@ function parseDados(formData: FormData) {
   }
 }
 
+async function linkValido(codigo: unknown) {
+  if (typeof codigo !== 'string' || !codigo) return null
+  const { db } = await connectToDatabase()
+  const config = await getCadastroPublicoConfig(db)
+  if (!config.ativo || !mesmoCodigo(codigo, config.codigo)) return null
+  return db
+}
+
+export async function consultarMatriculaCadastroAction(codigo: string, matriculaInformada: string) {
+  try {
+    const db = await linkValido(codigo)
+    if (!db) return { error: LINK_INDISPONIVEL }
+    const matricula = policialSchema.shape.matricula.safeParse(matriculaInformada)
+    if (!matricula.success) return { error: firstIssue(matricula.error) }
+
+    const ipHash = hashIp()
+    if (ipHash) {
+      const consultas = db.collection('consultas_cadastro')
+      const recentes = await consultas.countDocuments({ ipHash, at: { $gte: new Date(Date.now() - 60 * 60 * 1000) } })
+      if (recentes >= CONSULTAS_POR_IP_HORA) return { error: 'Muitas consultas a partir desta conexão. Tente de novo mais tarde.' }
+      await consultas.insertOne({ ipHash, at: new Date() })
+    }
+
+    const ficha = await fichaDaCarga(db, matricula.data)
+    if (ficha.situacao !== 'pendente') return { error: MENSAGEM_CARGA[ficha.situacao] }
+    return {
+      success: true as const,
+      matricula: matricula.data,
+      nomeCompleto: ficha.policial.nomeCompleto ?? '',
+      patente: ficha.policial.patente ?? '',
+    }
+  } catch (error) {
+    console.error('Erro ao consultar matrícula:', error)
+    return { error: 'Não foi possível consultar a matrícula. Tente novamente.' }
+  }
+}
+
 function hashIp() {
   const ip = headers().get('x-forwarded-for')?.split(',')[0]?.trim() || headers().get('x-real-ip')?.trim()
   if (!ip) return undefined
@@ -66,12 +115,8 @@ function hashIp() {
 
 export async function enviarPreCadastroAction(codigo: string, formData: FormData) {
   try {
-    if (typeof codigo !== 'string' || !codigo) return { error: 'Link indisponível' }
-    const { db } = await connectToDatabase()
-    const config = await getCadastroPublicoConfig(db)
-    if (!config.ativo || !mesmoCodigo(codigo, config.codigo)) {
-      return { error: 'Este link de cadastro não está mais disponível. Procure a Coordenação de Instrução.' }
-    }
+    const db = await linkValido(codigo)
+    if (!db) return { error: LINK_INDISPONIVEL }
 
     if (formData.get('site')) return { success: true as const }
     if (formData.get('aceite') !== '1') return { error: 'Confirme a declaração no fim do formulário' }
@@ -96,7 +141,8 @@ export async function enviarPreCadastroAction(codigo: string, formData: FormData
       return { error: 'O cadastro está temporariamente indisponível. Procure a Coordenação de Instrução.' }
     }
 
-    if (await matriculaEmUso(db, parsed.data.matricula)) return { error: MATRICULA_EM_USO }
+    const ficha = await fichaDaCarga(db, parsed.data.matricula)
+    if (ficha.situacao !== 'pendente') return { error: MENSAGEM_CARGA[ficha.situacao] }
 
     const _id = new ObjectId()
     const cursosInteresse = await resolverEscolhasPreCadastro(db, parsed.data.cursosInteresse)
@@ -106,6 +152,7 @@ export async function enviarPreCadastroAction(codigo: string, formData: FormData
     try {
       await collection.insertOne({
         _id,
+        policialId: ficha.policial._id,
         dados: {
           ...parsed.data,
           cursosInteresse,
@@ -119,7 +166,7 @@ export async function enviarPreCadastroAction(codigo: string, formData: FormData
       })
     } catch (insertError) {
       await deleteArquivo(fotoId)
-      if (isDuplicateKey(insertError)) return { error: MATRICULA_EM_USO }
+      if (isDuplicateKey(insertError)) return { error: MENSAGEM_CARGA.enviada }
       throw insertError
     }
 
@@ -205,7 +252,15 @@ export async function aprovarPreCadastroAction(id: string, formData: FormData) {
     const preCadastro = await db.collection<PreCadastroDoc>(COLECAO).findOne({ _id: preCadastroId })
     if (!preCadastro) return { error: 'Pré-cadastro não encontrado. Talvez já tenha sido analisado.' }
 
-    const emUso = await matriculaEmUso(db, parsed.data.matricula, preCadastroId)
+    const policialCarga = preCadastro.policialId
+    if (policialCarga) {
+      const pendente = await db
+        .collection('policiais')
+        .findOne({ _id: policialCarga, cadastroPendente: true }, { projection: { _id: 1 } })
+      if (!pendente) return { error: 'A ficha deste policial já foi completada. Rejeite este pré-cadastro.' }
+    }
+
+    const emUso = await matriculaEmUso(db, parsed.data.matricula, preCadastroId, policialCarga)
     if (emUso === 'policial') return { error: 'Já existe uma ficha com essa matrícula' }
     if (emUso === 'pre_cadastro') return { error: 'Há outro pré-cadastro pendente com essa matrícula' }
 
@@ -213,7 +268,7 @@ export async function aprovarPreCadastroAction(id: string, formData: FormData) {
     const sugeridos = await criarCursosSugeridos(db, cursosSugeridos, session.matricula)
     const ficha = { ...dados, cursosInteresse: substituirSugeridos(dados.cursosInteresse, sugeridos) }
 
-    const _id = new ObjectId()
+    const _id = policialCarga ?? new ObjectId()
     const manterFotoEnviada = !foto.file && !removerFoto && !!preCadastro.fotoId
     const novaFotoId = foto.file
       ? await salvarFoto(foto.file, { policialId: _id }, parsed.data.matricula, session.matricula)
@@ -221,7 +276,15 @@ export async function aprovarPreCadastroAction(id: string, formData: FormData) {
     const fotoId = manterFotoEnviada ? preCadastro.fotoId : novaFotoId
 
     try {
-      await inserirPolicial(db, ficha, { _id, fotoId, by: session.matricula })
+      if (policialCarga) {
+        const completou = await completarFichaCarga(db, policialCarga, ficha, { fotoId, by: session.matricula })
+        if (!completou) {
+          await deleteArquivo(novaFotoId)
+          return { error: 'A ficha deste policial já foi completada. Rejeite este pré-cadastro.' }
+        }
+      } else {
+        await inserirPolicial(db, ficha, { _id, fotoId, by: session.matricula })
+      }
     } catch (insertError) {
       await deleteArquivo(novaFotoId)
       if (isDuplicateKey(insertError)) return { error: 'Já existe uma ficha com essa matrícula' }
@@ -233,11 +296,17 @@ export async function aprovarPreCadastroAction(id: string, formData: FormData) {
     await db.collection(COLECAO).deleteOne({ _id: preCadastroId })
 
     await logAudit(db, { by: session.matricula, action: 'approve', entity: 'pre_cadastro', entityId: preCadastroId })
-    await logAudit(db, { by: session.matricula, action: 'create', entity: 'policial', entityId: _id })
+    await logAudit(
+      db,
+      policialCarga
+        ? { by: session.matricula, action: 'update', entity: 'policial', entityId: _id, fields: [...Object.keys(ficha), 'cadastroPendente'] }
+        : { by: session.matricula, action: 'create', entity: 'policial', entityId: _id }
+    )
     revalidatePath('/policiais')
     if (sugeridos.size) revalidatePath('/cursos/interesse')
     revalidatePath('/policiais/pre-cadastros')
     revalidatePath('/')
+    revalidatePath(`/policiais/${_id.toString()}`)
     return { success: true as const, id: _id.toString() }
   } catch (error) {
     console.error('Erro ao aprovar pré-cadastro:', error)

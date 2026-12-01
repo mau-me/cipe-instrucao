@@ -9,6 +9,7 @@ import { logAudit } from '@/lib/audit'
 import { getTafConfig } from '@/lib/config'
 import { tafStatus, type TafStatus } from '@/lib/taf'
 import { escapeRegExp } from '@/lib/utils'
+import { nomeExibicao } from '@/lib/format'
 import { toPlain, isDuplicateKey } from '@/lib/serialize'
 import { reciclagensPorPolicial } from '@/lib/reciclagem'
 import { deleteArquivo } from '@/lib/gridfs'
@@ -44,6 +45,7 @@ export type PolicialListItem = {
   pelotao?: string
   fotoId?: string
   arquivado: boolean
+  cadastroPendente: boolean
   taf: TafStatus
   reciclagensVencidas: number
   reciclagensVencendo: number
@@ -123,6 +125,7 @@ export async function listPoliciaisAction(filtros: PoliciaisFiltros = {}) {
             fotoId: 1,
             arquivado: 1,
             ultimaAvaliacaoFisica: 1,
+            cadastroPendente: 1,
           },
         }
       )
@@ -143,6 +146,7 @@ export async function listPoliciaisAction(filtros: PoliciaisFiltros = {}) {
         pelotao: doc.pelotao,
         fotoId: doc.fotoId?.toString(),
         arquivado: !!doc.arquivado,
+        cadastroPendente: !!doc.cadastroPendente,
         taf: tafStatus(doc.ultimaAvaliacaoFisica, config.validadeMeses),
         reciclagensVencidas: reciclagens.get(doc._id.toString())?.vencidas ?? 0,
         reciclagensVencendo: reciclagens.get(doc._id.toString())?.vencendo ?? 0,
@@ -153,6 +157,7 @@ export async function listPoliciaisAction(filtros: PoliciaisFiltros = {}) {
         if (filtros.reciclagem === 'vencendo') return item.reciclagensVencendo > 0
         return true
       })
+      .sort((a, b) => nomeExibicao(a).localeCompare(nomeExibicao(b), 'pt-BR'))
 
     return { success: true as const, policiais }
   } catch (error) {
@@ -279,6 +284,10 @@ export async function updatePolicialAction(id: string, formData: FormData) {
     const unset: Record<string, ''> = {}
     for (const campo of CAMPOS_LEGADOS) {
       if (campo in stored) unset[campo] = ''
+    }
+    if (stored.cadastroPendente) {
+      unset.cadastroPendente = ''
+      changed.push('cadastroPendente')
     }
     for (const [key, value] of Object.entries(parsed.data)) {
       if (value === undefined) {

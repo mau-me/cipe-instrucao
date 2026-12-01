@@ -11,7 +11,7 @@ referência para qualquer funcionalidade nova.
 
 - `npm run dev` (`dev:network` expõe em `0.0.0.0`) / `npm run build` / `npm start` / `npm run lint`
 - `npm run typecheck` (`tsc --noEmit`). **Não há testes.** Verificação: lint → typecheck → build.
-- `npm run db:seed` cria o admin (`SEED_ADMIN_*` no `.env.local`); `npm run db:indexes` garante os índices.
+- `npm run db:seed` cria o admin (`SEED_ADMIN_*` no `.env.local`); `npm run db:indexes` garante os índices; `npm run db:carga` normaliza a carga do efetivo.
 - Build com `next dev` rodando quebra os dois (compartilham `.next`). Pare o dev antes do build.
 
 ## Config/ambiente
@@ -31,10 +31,15 @@ referência para qualquer funcionalidade nova.
 - Páginas logadas ficam em `app/(app)/`; o layout do grupo busca o usuário (`lib/session-user.ts`) e é
   `force-dynamic` (todas dependem da sessão; sem isso o build tenta pré-renderizar e loga erros).
 - Server Actions de domínio usam `requireActiveUser()` (`lib/auth.ts`): JWT + usuário ativo no banco.
-- **Exceção pública:** `/cadastro/[codigo]` (liberada no `middleware.ts`) e `enviarPreCadastroAction`
-  (`actions/pre-cadastro-actions.ts`), a única action sem sessão: confere link ativo/código
-  (`lib/cadastro-publico.ts`), isca, aceite, limite por IP e teto de pendentes. Grava só em
-  `pre_cadastros`; vira ficha em `aprovarPreCadastroAction`. Lógica comum da ficha em
+- **Exceção pública:** `/cadastro/[codigo]` (liberada no `middleware.ts`) e as únicas actions sem sessão
+  (`actions/pre-cadastro-actions.ts`): `consultarMatriculaCadastroAction` (devolve só nome e patente de
+  ficha da carga com `cadastroPendente`, limite por IP em `consultas_cadastro`) e
+  `enviarPreCadastroAction` (link ativo/código em `lib/cadastro-publico.ts`, isca, aceite, limite por IP
+  e teto de pendentes). Grava só em `pre_cadastros`; `aprovarPreCadastroAction` completa a ficha da carga
+  (`completarFichaCarga`).
+- **Carga do efetivo:** fichas inseridas direto no banco (matrícula, nome, patente) são normalizadas por
+  `npm run db:carga` e ficam com `cadastroPendente: true`; podem não ter `nomeGuerra` (use `nomeExibicao`
+  de `lib/format.ts` para exibir). Lógica comum da ficha em
   `lib/policial-ficha.ts` (sem `'use server'`, para não virar endpoint).
 
 ## Armadilhas da stack

@@ -80,8 +80,8 @@ ficam espalhadas:
 - Rotas só de admin ficam em `ADMIN_PATHS` no `middleware.ts` (hoje `/usuarios` e `/configuracoes`;
   incluir `/importar` quando for criada). Server Actions só de admin usam `requireActiveAdmin()`.
 - **Única rota pública além do login:** `/cadastro/[codigo]` (liberada no `middleware.ts`), onde o
-  policial preenche a própria ficha. A action dela, `enviarPreCadastroAction`, é a **única sem sessão**
-  e valida tudo sozinha (seção 6.1c).
+  policial preenche a própria ficha. As actions dela, `consultarMatriculaCadastroAction` e
+  `enviarPreCadastroAction`, são as **únicas sem sessão** e validam tudo sozinhas (seção 6.1c).
 
 ---
 
@@ -191,7 +191,8 @@ de opções (situação, áreas, tipos de capacitação etc.) também ficam lá.
 | Cursos de interesse | `cursosInteresse?: ObjectId[]` (ids de `cursos_interesse`) | cursos que o policial **quer fazer**, em ordem de prioridade: o índice 0 é o que ele mais quer |
 | Avaliação física | `ultimaAvaliacaoFisica { avaliacaoId, data, resultado }` | cópia da mais recente, para listas e alertas |
 | Outros | `observacoes?`, `arquivado` | |
-| Auditoria | `createdAt`, `createdBy`, `updatedAt`, `updatedBy` | matrícula de quem alterou |
+| Carga | `cadastroPendente?: true` | ficha da carga inicial (só matrícula, nome completo e patente) que aguarda o policial completar pelo link público; sai ao aprovar o pré-cadastro ou ao salvar a ficha pelo formulário completo. Lista e ficha mostram o selo "Ficha incompleta" e, sem nome de guerra, exibem o nome completo |
+| Auditoria | `createdAt`, `createdBy`, `updatedAt`, `updatedBy` | matrícula de quem alterou (`carga` nas fichas da carga inicial) |
 
 Os cursos **feitos na CIPE** não ficam na ficha: são lidos de `participacoes` (5.6) e aparecem
 juntos com os externos na aba "Cursos".
@@ -248,13 +249,19 @@ Guarda **apenas fotos de policiais**.
 aprovado passa a apontar para o `policialId` (`vincularFotoAoPolicial`); a de um rejeitado é apagada.
 
 ### 5.8b `pre_cadastros` — fichas enviadas pelo link público
-`{ _id, dados (validado por `preCadastroSchema`), fotoId?, ipHash?, createdAt }`.
+`{ _id, dados (validado por `preCadastroSchema`), policialId?, fotoId?, ipHash?, createdAt }`.
+`policialId` aponta a ficha da carga (`cadastroPendente`) que o envio vai completar.
 `preCadastroSchema` é o `policialSchema` com `dados.cursosSugeridos[] { id, nome, sigla?, instituicao }`
 (até `MAX_CURSOS_SUGERIDOS` = 5): cursos de interesse que o policial sugeriu por não estarem no catálogo.
 Em `dados.cursosInteresse` eles aparecem, na posição escolhida, como `sugerido:<id>`.
 `ipHash` = SHA-256 do IP + `JWT_SECRET` (limite de envios sem guardar o IP); fica vazio quando o
 servidor não informa o IP. O documento é
-**apagado** ao aprovar (vira ficha em `policiais`) ou rejeitar; o histórico fica em `audit_logs`.
+**apagado** ao aprovar (completa a ficha da carga em `policiais`, ou cria uma ficha nos envios antigos sem
+`policialId`) ou rejeitar; o histórico fica em `audit_logs`.
+
+### 5.8c `consultas_cadastro` — limite de consultas de matrícula
+`{ ipHash, at }`, um documento por consulta de matrícula no link público. Apagado sozinho após 1 h
+(índice TTL); serve só para o limite `CONSULTAS_POR_IP_HORA`.
 
 ### 5.9 `configuracoes` — parâmetros ajustáveis
 Documento `{ _id: 'cadastro_publico', ativo, codigo, updatedAt, updatedBy }`: liga/desliga o link
@@ -293,6 +300,7 @@ Documento `{ _id: 'taf' }`, editado pelo admin:
 | `turmas` | `{ cursoId: 1, codigo: 1 }` único; `{ dataInicio: -1 }` |
 | `participacoes` | `{ turmaId: 1, policialId: 1 }` único; `{ policialId: 1 }`; `{ cursoId: 1, validoAte: 1 }` |
 | `pre_cadastros` | `{ 'dados.matricula': 1 }` único; `{ ipHash: 1, createdAt: -1 }` |
+| `consultas_cadastro` | `{ at: 1 }` com TTL de 3600 s; `{ ipHash: 1, at: -1 }` |
 | `audit_logs` | `{ entity: 1, entityId: 1, at: -1 }` |
 
 Criados por `npm run db:indexes` (`scripts/create-indexes.mjs`, idempotente).
@@ -347,8 +355,17 @@ iniciais de Policiais e Cursos.
 ### 6.1c Cadastro público da ficha (✅)
 - **Link** (`/configuracoes`, admin, card "Link de cadastro"): liga/desliga, mostra a URL
   `/cadastro/<codigo>` com botão de copiar e permite **gerar um novo link** (o anterior para na hora).
-- **Formulário público** (`/cadastro/[codigo]`, sem login): o mesmo `PolicialForm` em modo `publico`,
-  com todas as seções da ficha; o catálogo de cursos de interesse mostra só os ativos e sem a opção de
+- **Carga inicial:** o efetivo é inserido direto no banco só com `matricula`, `nomeCompleto` e
+  `patente`; `npm run db:carga` (`scripts/normalizar-carga.mjs`, idempotente) completa esses documentos
+  (situação ativo, listas e objetos vazios, auditoria `carga`, `cadastroPendente: true`) e lista as
+  patentes fora de `PATENTE_OPTIONS` para correção manual.
+- **Formulário público em duas etapas** (`/cadastro/[codigo]`, sem login, `CadastroPublicoClient`):
+  1. o policial informa a matrícula (`consultarMatriculaCadastroAction`). Só segue se houver ficha da
+     carga com `cadastroPendente` e sem pré-cadastro enviado; senão: "Matrícula não encontrada",
+     "Esta matrícula já tem ficha" ou "Sua ficha já foi enviada". Devolve **só** nome completo e
+     patente. Limite de `CONSULTAS_POR_IP_HORA` (60) consultas por IP por hora (`consultas_cadastro`);
+  2. o mesmo `PolicialForm` em modo `publico`, com a matrícula travada (botão "Trocar"), nome completo e
+     patente preenchidos e editáveis, e todas as seções da ficha; o catálogo de cursos de interesse mostra só os ativos e sem a opção de
   cadastrar curso, mas com **"Meu curso não está na lista"** (até 5 sugestões, que entram no ranking
   com o selo "Sugerido · aguarda validação"); sem sugestões de pelotão/função/armamento; declaração obrigatória de veracidade e
   autorização; ao enviar, mostra "Ficha enviada!". Link errado ou desligado → "Link indisponível".
@@ -356,10 +373,12 @@ iniciais de Policiais e Cursos.
   constante; campo-isca (honeypot) escondido; Zod; foto com o mesmo limite da ficha; até
   `CADASTRO_POR_IP_HORA` (30) envios por IP por hora (folga para um pelotão preencher na mesma rede;
   sem IP identificável o limite não se aplica, para não somar todos os envios num só) e no máximo `MAX_PRE_CADASTROS_PENDENTES` (300)
-  pendentes; matrícula que já tem ficha ou pré-cadastro é recusada com mensagem genérica.
+  pendentes; a matrícula precisa ser de uma ficha da carga ainda pendente e sem pré-cadastro enviado.
 - **Revisão** (`/policiais/pre-cadastros`, logado): lista dos pendentes (também sinalizada em
   Policiais e no Painel). Em `/policiais/pre-cadastros/[id]` o formulário vem preenchido, pode ser
-  corrigido e **"Aprovar e criar ficha"** cria a ficha (com a foto); **"Rejeitar"** apaga dados e foto.
+  corrigido e a aprovação **completa a ficha da carga** (mesmo id, com a foto, sem `cadastroPendente`);
+  se a ficha já tiver sido completada pela coordenação, a aprovação é recusada. **"Rejeitar"** apaga
+  dados e foto.
   Cursos sugeridos aparecem com o selo "Novo · entra no catálogo ao aprovar" e podem ser editados,
   removidos ou trocados por um curso existente; ao aprovar, cada um entra no catálogo `cursos_interesse`
   (ou reaproveita um curso com mesmo nome e instituição) e a ficha guarda o id na mesma posição. Ao
@@ -576,7 +595,7 @@ Policiais (celular)               Ficha (celular)
 | `actions/turma-actions.ts` ✅ | `getTurmaAction`, `sugerirCodigoTurmaAction`, `listPoliciaisOpcoesAction`, `createTurmaAction`, `updateTurmaAction`, `concluirTurmaAction(turmaId, dataFim?)`, `cancelarTurmaAction`, `reabrirTurmaAction`, `deleteTurmaAction(turmaId, codigoConfirmacao)`, `addParticipantesAction(turmaId, policialIds[])`, `updateParticipacoesAction(turmaId, linhas[])`, `removeParticipacaoAction`, `listParticipacoesPolicialAction(policialId)` |
 | `actions/importacao-actions.ts` | `previewImportacaoAction(formData)`, `confirmarImportacaoAction(previewId, modo)` (admin) |
 | `actions/config-actions.ts` ✅ | `getTafConfigAction()`, `updateTafConfigAction(dados)`, `getCadastroPublicoConfigAction()`, `setCadastroPublicoAtivoAction(ativo)`, `gerarNovoCodigoCadastroAction()` (admin) |
-| `actions/pre-cadastro-actions.ts` ✅ | `enviarPreCadastroAction(codigo, formData)` (**pública**), `listPreCadastrosAction()`, `contarPreCadastrosAction()`, `getPreCadastroAction(id)`, `aprovarPreCadastroAction(id, formData)`, `rejeitarPreCadastroAction(id)` |
+| `actions/pre-cadastro-actions.ts` ✅ | `consultarMatriculaCadastroAction(codigo, matricula)` e `enviarPreCadastroAction(codigo, formData)` (**públicas**), `listPreCadastrosAction()`, `contarPreCadastrosAction()`, `getPreCadastroAction(id)`, `aprovarPreCadastroAction(id, formData)`, `rejeitarPreCadastroAction(id)` |
 | `actions/painel-actions.ts` ✅ | `getIndicadoresAction()` |
 | `actions/audit-actions.ts` | `listAuditLogsAction(filtros)` (admin) |
 
@@ -631,7 +650,8 @@ O sistema guarda **dados pessoais** (CPF, contato, foto) e **dados pessoais sens
   "restrições" e alergias relevantes para a instrução).
 - **Acesso:**
   - somente usuários autenticados, com uma exceção: o link de cadastro público (`/cadastro/[codigo]`),
-    que só **grava** um pré-cadastro e nunca mostra dados existentes. O código pode ser trocado e o
+    que grava um pré-cadastro e só mostra nome completo e patente de quem informa a matrícula de uma
+    ficha da carga ainda pendente (com limite de consultas por IP). O código pode ser trocado e o
     link desligado pelo admin; os envios passam por revisão antes de virar ficha;
   - **arquivos nunca públicos**: `/api/arquivos/[id]` exige sessão. Isso é diferente do sistema de
     viaturas, onde `/api/photos` é público.
@@ -731,7 +751,7 @@ O plano gratuito do Atlas tem **512 MB por cluster**, agora **dividido com o sis
    - `JWT_SECRET`: **diferente** do sistema de viaturas;
    - `SEED_ADMIN_*`: seus dados (matrícula, nome, patente, e-mail).
 3. `npm run db:seed` para criar o admin e `npm run db:indexes` para os índices. Depois, acessar
-   `/login` e definir a senha.
+   `/login` e definir a senha. Após inserir a carga do efetivo, rodar `npm run db:carga`.
 4. `npm run dev` (ou `npm run dev:network` para testar no celular pela rede local).
 5. **Deploy:** Vercel + Atlas, como o sistema de viaturas. Configurar as mesmas variáveis no projeto
    da Vercel e liberar o IP/acesso no Atlas.
@@ -753,4 +773,5 @@ Respostas às questões levantadas antes da fase 1 (20/11/2026):
 | Ajustes na ficha (25/11/2026) | Até 3 contatos de emergência; mês/ano de nivelamento na CIPE; "Cursos já realizados" antes dos cursos de interesse; áreas de interesse e de instrutoria removidas (campos apagados ao salvar a ficha) | 5.2, 6.1 |
 | Ficha: cursos e foto (25/11/2026) | Orientação da foto (fardado com uniforme C4, sem cobertura e sem colete); cursos já realizados escolhidos do catálogo de cursos de interesse ou digitados; no link público o policial sugere cursos de interesse fora do catálogo, validados na aprovação do pré-cadastro | 5.2, 5.8b, 6.1c |
 | Cadastro público (25/11/2026) | Link com código gerido pelo admin; envio vira **pré-cadastro** revisado antes de virar ficha; o policial preenche todas as seções; matrícula existente é recusada com aviso | 6.1c, 5.8b, 11 |
+| Carga do efetivo (01/12/2026) | Efetivo inserido com matrícula, nome e patente (`cadastroPendente`, situação ativo); no link público o policial informa a matrícula, nome e patente vêm preenchidos (editáveis) e o envio completa a mesma ficha na aprovação; matrícula fora da carga é recusada | 5.2, 5.8b, 5.8c, 6.1c, 11 |
 | Policiais como usuários | Fora do escopo inicial; pode ser adicionado depois (matrícula compatível com `users`) | 1, 5.2, fase 5 |

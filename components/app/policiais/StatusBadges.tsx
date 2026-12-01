@@ -16,6 +16,10 @@ export function TafBadge({ status }: { status: TafStatus }) {
   return <Badge variant="warning">{TAF_STATUS_LABELS[status]}</Badge>
 }
 
+export function FichaIncompletaBadge() {
+  return <Badge variant="warning">Ficha incompleta</Badge>
+}
+
 export function ArquivadoBadge() {
   return <Badge variant="outline">Arquivada</Badge>
 }

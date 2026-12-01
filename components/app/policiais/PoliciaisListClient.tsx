@@ -14,10 +14,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { FieldSelect } from '@/components/app/FieldSelect'
 import { PageHeader } from '@/components/app/PageHeader'
 import { FotoPolicial } from './FotoPolicial'
-import { ArquivadoBadge, ReciclagemBadge, SituacaoBadge, TafBadge } from './StatusBadges'
+import { ArquivadoBadge, FichaIncompletaBadge, ReciclagemBadge, SituacaoBadge, TafBadge } from './StatusBadges'
 import { listPoliciaisAction, type PolicialListItem, type PoliciaisFiltros } from '@/actions/policial-actions'
 import { SITUACAO_OPTIONS, type Situacao } from '@/lib/domain'
 import type { TafStatus } from '@/lib/taf'
+import { nomeExibicao } from '@/lib/format'
 
 const TAF_FILTRO_OPTIONS = [
   { value: 'em_dia', label: 'TAF em dia' },
@@ -210,11 +211,11 @@ export function PoliciaisListClient({ pelotoes, cursos, iniciais, preCadastrosPe
                   href={`/policiais/${policial._id}`}
                   className="flex items-center gap-3 rounded-xl border bg-card p-3 outline-none transition-colors hover:border-primary/40 focus-visible:ring-3 focus-visible:ring-ring/50"
                 >
-                  <FotoPolicial fotoId={policial.fotoId} nome={policial.nomeGuerra} className="size-14 text-lg" />
+                  <FotoPolicial fotoId={policial.fotoId} nome={nomeExibicao(policial)} className="size-14 text-lg" />
                   <div className="min-w-0 flex-1 space-y-1">
                     <p className="truncate">
                       <span className="mr-1.5 text-sm font-semibold text-muted-foreground">{policial.patente}</span>
-                      <span className="prefixo text-xl">{policial.nomeGuerra}</span>
+                      <span className="prefixo text-xl">{nomeExibicao(policial)}</span>
                     </p>
                     <p className="text-sm text-muted-foreground">
                       {policial.matricula}
@@ -224,6 +225,7 @@ export function PoliciaisListClient({ pelotoes, cursos, iniciais, preCadastrosPe
                       <SituacaoBadge situacao={policial.situacao} />
                       <TafBadge status={policial.taf} />
                       <ReciclagemBadge total={policial.reciclagensVencidas} />
+                      {policial.cadastroPendente && <FichaIncompletaBadge />}
                       {policial.arquivado && <ArquivadoBadge />}
                     </div>
                   </div>
@@ -248,7 +250,7 @@ export function PoliciaisListClient({ pelotoes, cursos, iniciais, preCadastrosPe
                 {policiais.map((policial) => (
                   <TableRow key={policial._id} className="relative">
                     <TableCell>
-                      <FotoPolicial fotoId={policial.fotoId} nome={policial.nomeGuerra} className="size-10 text-sm" />
+                      <FotoPolicial fotoId={policial.fotoId} nome={nomeExibicao(policial)} className="size-10 text-sm" />
                     </TableCell>
                     <TableCell>
                       <Link
@@ -256,7 +258,7 @@ export function PoliciaisListClient({ pelotoes, cursos, iniciais, preCadastrosPe
                         className="outline-none after:absolute after:inset-0 focus-visible:underline"
                       >
                         <span className="mr-1.5 text-sm font-semibold text-muted-foreground">{policial.patente}</span>
-                        <span className="prefixo text-lg">{policial.nomeGuerra}</span>
+                        <span className="prefixo text-lg">{nomeExibicao(policial)}</span>
                       </Link>
                       <p className="text-xs text-muted-foreground">{policial.nomeCompleto}</p>
                     </TableCell>
@@ -265,6 +267,7 @@ export function PoliciaisListClient({ pelotoes, cursos, iniciais, preCadastrosPe
                     <TableCell>
                       <div className="flex gap-1.5">
                         <SituacaoBadge situacao={policial.situacao} />
+                        {policial.cadastroPendente && <FichaIncompletaBadge />}
                         {policial.arquivado && <ArquivadoBadge />}
                       </div>
                     </TableCell>

@@ -33,6 +33,10 @@ const INDEXES = {
     { key: { 'dados.matricula': 1 }, options: { unique: true } },
     { key: { ipHash: 1, createdAt: -1 } },
   ],
+  consultas_cadastro: [
+    { key: { at: 1 }, options: { expireAfterSeconds: 3600 } },
+    { key: { ipHash: 1, at: -1 } },
+  ],
   audit_logs: [{ key: { entity: 1, entityId: 1, at: -1 } }],
 }
 

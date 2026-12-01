@@ -12,6 +12,7 @@ import {
 import { logAudit, logAuditMany } from '@/lib/audit'
 import { firstIssue, isDuplicateKey, toPlain } from '@/lib/serialize'
 import { calcularValidoAte } from '@/lib/validade'
+import { nomeExibicao } from '@/lib/format'
 import type {
   CursoDoc,
   ParticipacaoDoc,
@@ -138,7 +139,7 @@ export async function getTurmaAction(cursoId: string, turmaId: string) {
             localField: 'policialId',
             foreignField: '_id',
             as: 'policial',
-            pipeline: [{ $project: { matricula: 1, nomeGuerra: 1, patente: 1, fotoId: 1, arquivado: 1 } }],
+            pipeline: [{ $project: { matricula: 1, nomeGuerra: 1, nomeCompleto: 1, patente: 1, fotoId: 1, arquivado: 1 } }],
           },
         },
       ])
@@ -152,7 +153,7 @@ export async function getTurmaAction(cursoId: string, turmaId: string) {
           _id: item._id.toString(),
           policialId: item.policialId.toString(),
           matricula: policial.matricula,
-          nomeGuerra: policial.nomeGuerra,
+          nomeGuerra: nomeExibicao(policial),
           patente: policial.patente,
           fotoId: policial.fotoId?.toString(),
           arquivado: !!policial.arquivado,
@@ -204,7 +205,7 @@ export async function listPoliciaisOpcoesAction() {
       .collection<PolicialDoc>('policiais')
       .find(
         { arquivado: { $ne: true } },
-        { projection: { matricula: 1, nomeGuerra: 1, patente: 1, pelotao: 1, situacao: 1 } }
+        { projection: { matricula: 1, nomeGuerra: 1, nomeCompleto: 1, patente: 1, pelotao: 1, situacao: 1 } }
       )
       .sort({ nomeGuerra: 1 })
       .limit(2000)
@@ -212,11 +213,11 @@ export async function listPoliciaisOpcoesAction() {
     return docs.map<PolicialOpcao>((doc) => ({
       _id: doc._id.toString(),
       matricula: doc.matricula,
-      nomeGuerra: doc.nomeGuerra,
+      nomeGuerra: nomeExibicao(doc),
       patente: doc.patente,
       pelotao: doc.pelotao,
       situacao: doc.situacao,
-    }))
+    })).sort((a, b) => a.nomeGuerra.localeCompare(b.nomeGuerra, 'pt-BR'))
   } catch (error) {
     console.error('Erro ao listar policiais:', error)
     return []

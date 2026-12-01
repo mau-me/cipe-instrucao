@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { LinkIcon, ShieldCheck } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
-import { PolicialForm } from '@/components/app/policiais/PolicialForm'
+import { CadastroPublicoClient } from '@/components/app/pre-cadastros/CadastroPublicoClient'
 import { abrirCadastroPublico } from '@/lib/cadastro-publico'
 
 export const dynamic = 'force-dynamic'
@@ -10,8 +10,6 @@ export const metadata: Metadata = {
   title: 'Ficha do policial · Instrução CIPE',
   robots: { index: false, follow: false },
 }
-
-const SEM_SUGESTOES = { pelotoes: [], funcoes: [], armamentos: [] }
 
 export default async function CadastroPublicoPage({ params }: { params: { codigo: string } }) {
   const cadastro = await abrirCadastroPublico(params.codigo)
@@ -41,11 +39,7 @@ export default async function CadastroPublicoPage({ params }: { params: { codigo
               </p>
             </CardContent>
           </Card>
-          <PolicialForm
-            sugestoes={SEM_SUGESTOES}
-            cursosInteresseOpcoes={cadastro.cursosInteresse}
-            variante={{ tipo: 'publico', codigo: params.codigo }}
-          />
+          <CadastroPublicoClient codigo={params.codigo} cursosInteresse={cadastro.cursosInteresse} />
         </>
       ) : (
         <Card>
