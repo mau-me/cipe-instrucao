@@ -5,31 +5,27 @@ if (!process.env.MONGODB_URI) {
 }
 
 const uri = process.env.MONGODB_URI
-const options = {}
-
-let client: MongoClient
-let clientPromise: Promise<MongoClient>
+const options = { serverSelectionTimeoutMS: 10000 }
 
 declare global {
   // eslint-disable-next-line no-var
   var _mongoClientPromise: Promise<MongoClient> | undefined
 }
 
-if (process.env.NODE_ENV === 'development') {
-  if (!global._mongoClientPromise) {
-    client = new MongoClient(uri, options)
-    global._mongoClientPromise = client.connect()
+async function conectar(): Promise<MongoClient> {
+  const client = new MongoClient(uri, options)
+  try {
+    return await client.connect()
+  } catch (error) {
+    global._mongoClientPromise = undefined
+    await client.close().catch(() => undefined)
+    throw error
   }
-  clientPromise = global._mongoClientPromise
-} else {
-  client = new MongoClient(uri, options)
-  clientPromise = client.connect()
 }
 
 export async function connectToDatabase(): Promise<{ client: MongoClient; db: Db }> {
-  const client = await clientPromise
+  global._mongoClientPromise ??= conectar()
+  const client = await global._mongoClientPromise
   const db = client.db(process.env.MONGODB_DB || 'cipe_instrucao')
   return { client, db }
 }
-
-export default clientPromise
