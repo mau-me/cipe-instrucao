@@ -218,34 +218,49 @@ export const cursoSugeridoSchema = cursoInteresseSchema.extend({
 
 const ESCOLHA_PRE_CADASTRO = new RegExp(`^([a-f0-9]{24}|${SUGERIDO_PREFIXO}[a-z0-9]{6,12})$`, 'i')
 
-export const preCadastroSchema = policialSchema
-  .extend({
-    cursosInteresse: z
-      .array(z.string().regex(ESCOLHA_PRE_CADASTRO, 'Curso de interesse inválido'))
-      .max(200, 'Máximo de 200 cursos de interesse')
-      .refine((ids) => new Set(ids).size === ids.length, 'Há curso de interesse repetido')
-      .default([]),
-    cursosSugeridos: z
-      .array(cursoSugeridoSchema)
-      .max(MAX_CURSOS_SUGERIDOS, `Sugira no máximo ${MAX_CURSOS_SUGERIDOS} cursos`)
-      .default([]),
+const preCadastroCampos = policialSchema.extend({
+  cursosInteresse: z
+    .array(z.string().regex(ESCOLHA_PRE_CADASTRO, 'Curso de interesse inválido'))
+    .max(200, 'Máximo de 200 cursos de interesse')
+    .refine((ids) => new Set(ids).size === ids.length, 'Há curso de interesse repetido')
+    .default([]),
+  cursosSugeridos: z
+    .array(cursoSugeridoSchema)
+    .max(MAX_CURSOS_SUGERIDOS, `Sugira no máximo ${MAX_CURSOS_SUGERIDOS} cursos`)
+    .default([]),
+})
+
+type EscolhasPreCadastro = { cursosInteresse: string[]; cursosSugeridos: { id: string }[] }
+
+function conferirSugeridos(data: EscolhasPreCadastro, ctx: z.RefinementCtx) {
+  const ids = new Set(data.cursosSugeridos.map((curso) => curso.id))
+  data.cursosInteresse.forEach((escolha, index) => {
+    if (escolha.startsWith(SUGERIDO_PREFIXO) && !ids.has(escolha.slice(SUGERIDO_PREFIXO.length))) {
+      ctx.addIssue({ code: 'custom', path: ['cursosInteresse', index], message: 'Curso sugerido não encontrado' })
+    }
   })
-  .superRefine((data, ctx) => {
-    const ids = new Set(data.cursosSugeridos.map((curso) => curso.id))
-    data.cursosInteresse.forEach((escolha, index) => {
-      if (escolha.startsWith(SUGERIDO_PREFIXO) && !ids.has(escolha.slice(SUGERIDO_PREFIXO.length))) {
-        ctx.addIssue({ code: 'custom', path: ['cursosInteresse', index], message: 'Curso sugerido não encontrado' })
-      }
-    })
-  })
-  .transform((data) => ({
+}
+
+function descartarNaoEscolhidos<T extends EscolhasPreCadastro>(data: T): T {
+  return {
     ...data,
     cursosSugeridos: data.cursosSugeridos.filter((curso) =>
       data.cursosInteresse.includes(`${SUGERIDO_PREFIXO}${curso.id}`)
     ),
-  }))
+  }
+}
+
+export const preCadastroSchema = preCadastroCampos
+  .superRefine(conferirSugeridos)
+  .transform((data) => descartarNaoEscolhidos(data))
+
+export const atualizacaoCadastroSchema = preCadastroCampos
+  .extend({ situacao: optionalEnum(SITUACAO_VALUES) })
+  .superRefine(conferirSugeridos)
+  .transform((data) => descartarNaoEscolhidos(data))
 
 export type PreCadastroData = z.output<typeof preCadastroSchema>
+export type AtualizacaoCadastroData = z.output<typeof atualizacaoCadastroSchema>
 
 export const cursoSchema = z.object({
   nome: z.string().trim().min(3, 'Informe o nome do curso').max(150),

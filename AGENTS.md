@@ -32,11 +32,14 @@ referência para qualquer funcionalidade nova.
   `force-dynamic` (todas dependem da sessão; sem isso o build tenta pré-renderizar e loga erros).
 - Server Actions de domínio usam `requireActiveUser()` (`lib/auth.ts`): JWT + usuário ativo no banco.
 - **Exceção pública:** `/cadastro/[codigo]` (liberada no `middleware.ts`) e as únicas actions sem sessão
-  (`actions/pre-cadastro-actions.ts`): `consultarMatriculaCadastroAction` (devolve só nome e patente de
-  ficha da carga com `cadastroPendente`, limite por IP em `consultas_cadastro`) e
+  (`actions/pre-cadastro-actions.ts`): `consultarMatriculaCadastroAction` (devolve só nome, nome de
+  guerra e patente de ficha não arquivada, limite por IP em `consultas_cadastro`) e
   `enviarPreCadastroAction` (link ativo/código em `lib/cadastro-publico.ts`, isca, aceite, limite por IP
   e teto de pendentes). Grava só em `pre_cadastros`; `aprovarPreCadastroAction` completa a ficha da carga
-  (`completarFichaCarga`).
+  (`gravarFichaRevisada`).
+- **Atualização pelo link público:** ficha já completa gera pré-cadastro com `tipo: 'atualizacao'`. Os
+  dados gravados nunca vão para o formulário público; `dados` guarda só o que foi preenchido
+  (`atualizacaoCadastroSchema`) e `lib/atualizacao-cadastro.ts` mescla com a ficha na revisão.
 - **Carga do efetivo:** fichas inseridas direto no banco (matrícula, nome, patente) são normalizadas por
   `npm run db:carga` e ficam com `cadastroPendente: true`; podem não ter `nomeGuerra` (use `nomeExibicao`
   de `lib/format.ts` para exibir). Lógica comum da ficha em

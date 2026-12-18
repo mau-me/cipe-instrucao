@@ -13,17 +13,17 @@ import { nomeExibicao } from '@/lib/format'
 import { toPlain, isDuplicateKey } from '@/lib/serialize'
 import { reciclagensPorPolicial } from '@/lib/reciclagem'
 import { deleteArquivo } from '@/lib/gridfs'
-import { getFoto, inserirPolicial, matriculaEmUso, resolverCursosInteresse, salvarFoto } from '@/lib/policial-ficha'
-import type { ContatoEmergencia, CursoSugerido, PolicialDoc, Situacao } from '@/lib/domain'
-
-const CAMPOS_LEGADOS = ['contatoEmergencia', 'interesses', 'instrutorAreas'] as const
-
-type PolicialArmazenado = PolicialDoc & { contatoEmergencia?: ContatoEmergencia }
-
-function contatosEmergencia(doc: PolicialArmazenado): ContatoEmergencia[] {
-  if (doc.contatosEmergencia) return doc.contatosEmergencia
-  return doc.contatoEmergencia ? [doc.contatoEmergencia] : []
-}
+import {
+  CAMPOS_LEGADOS,
+  contatosEmergencia,
+  getFoto,
+  inserirPolicial,
+  matriculaEmUso,
+  resolverCursosInteresse,
+  salvarFoto,
+  type PolicialArmazenado,
+} from '@/lib/policial-ficha'
+import type { CursoSugerido, PolicialDoc, Situacao } from '@/lib/domain'
 
 export type PoliciaisFiltros = {
   q?: string

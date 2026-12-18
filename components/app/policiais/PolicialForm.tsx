@@ -17,7 +17,7 @@ import { CursosInteresseEditor } from './CursosInteresseEditor'
 import type { CursoInteresseOpcao } from '@/actions/curso-interesse-actions'
 import { createPolicialAction, updatePolicialAction, type FichaInicial } from '@/actions/policial-actions'
 import { aprovarPreCadastroAction, enviarPreCadastroAction } from '@/actions/pre-cadastro-actions'
-import { PATENTE_OPTIONS, policialSchema, preCadastroSchema } from '@/lib/validation'
+import { atualizacaoCadastroSchema, PATENTE_OPTIONS, policialSchema, preCadastroSchema } from '@/lib/validation'
 import { rotuloCursoInteresse } from '@/components/app/cursos/curso-interesse'
 import {
   type CursoSugerido,
@@ -173,11 +173,17 @@ function toPayload(state: FormState, comSugestoes: boolean) {
   }
 }
 
-export type IdentificacaoCarga = { matricula: string; nomeCompleto: string; patente: string }
+export type IdentificacaoCadastro = { matricula: string; nomeCompleto: string; nomeGuerra: string; patente: string }
 
 export type PolicialFormVariante =
-  | { tipo: 'publico'; codigo: string; identificacao: IdentificacaoCarga; onTrocarMatricula: () => void }
-  | { tipo: 'aprovacao'; preCadastroId: string }
+  | {
+      tipo: 'publico'
+      codigo: string
+      identificacao: IdentificacaoCadastro
+      atualizacao: boolean
+      onTrocarMatricula: () => void
+    }
+  | { tipo: 'aprovacao'; preCadastroId: string; atualizacao?: { fotoEnviada: boolean; fotoAtualId?: string } }
 
 interface PolicialFormProps {
   policial?: FichaInicial
@@ -189,6 +195,8 @@ interface PolicialFormProps {
 export function PolicialForm({ policial, sugestoes, cursosInteresseOpcoes, variante }: PolicialFormProps) {
   const router = useRouter()
   const publico = variante?.tipo === 'publico'
+  const atualizacaoPublica = variante?.tipo === 'publico' && variante.atualizacao
+  const revisaoAtualizacao = variante?.tipo === 'aprovacao' ? variante.atualizacao : undefined
   const isEdit = !!policial && !variante
   const [aceite, setAceite] = useState(false)
   const [enviado, setEnviado] = useState(false)
@@ -196,6 +204,7 @@ export function PolicialForm({ policial, sugestoes, cursosInteresseOpcoes, varia
   const [form, setForm] = useState<FormState>(() => ({
     ...fromPolicial(policial, cursosInteresseOpcoes.filter((opcao) => opcao.ativo)),
     ...(variante?.tipo === 'publico' ? variante.identificacao : {}),
+    ...(atualizacaoPublica ? { situacao: '' } : {}),
   }))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [fotoFile, setFotoFile] = useState<File | null>(null)
@@ -289,7 +298,9 @@ export function PolicialForm({ policial, sugestoes, cursosInteresseOpcoes, varia
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault()
     const payload = toPayload(form, !!variante)
-    const parsed = (variante ? preCadastroSchema : policialSchema).safeParse(payload)
+    const parsed = (
+      atualizacaoPublica ? atualizacaoCadastroSchema : variante ? preCadastroSchema : policialSchema
+    ).safeParse(payload)
     if (!parsed.success) {
       const next: Record<string, string> = {}
       for (const issue of parsed.error.issues) {
@@ -340,7 +351,12 @@ export function PolicialForm({ policial, sugestoes, cursosInteresseOpcoes, varia
         toast.error(res.error)
         return
       }
-      toast.success(variante ? 'Pré-cadastro aprovado' : isEdit ? 'Ficha atualizada' : 'Ficha cadastrada')
+      toast.success(
+        revisaoAtualizacao
+          ? 'Atualização aprovada'
+          : variante
+            ? 'Pré-cadastro aprovado'
+            : isEdit ? 'Ficha atualizada' : 'Ficha cadastrada')
       router.push(`/policiais/${res.id}`)
       router.refresh()
     })
@@ -351,20 +367,47 @@ export function PolicialForm({ policial, sugestoes, cursosInteresseOpcoes, varia
       <Card>
         <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
           <CheckCircle2 className="h-12 w-12 text-primary" />
-          <p className="font-heading text-2xl font-semibold">Ficha enviada!</p>
+          <p className="font-heading text-2xl font-semibold">{atualizacaoPublica ? 'Atualização enviada!' : 'Ficha enviada!'}</p>
           <p className="max-w-sm text-muted-foreground">
-            A Coordenação de Instrução vai revisar seus dados. Se precisar corrigir algo, procure a coordenação.
+            {atualizacaoPublica
+              ? 'A Coordenação de Instrução vai revisar a atualização. Depois da revisão, você pode enviar outra por este mesmo link.'
+              : 'A Coordenação de Instrução vai revisar seus dados. Se precisar corrigir algo, procure a coordenação.'}
           </p>
         </CardContent>
       </Card>
     )
   }
 
-  const fotoAtual = removerFoto ? undefined : policial?.fotoId
+  const descartaEnviada = !!revisaoAtualizacao?.fotoEnviada
+  const fotoAtual = removerFoto
+    ? descartaEnviada
+      ? revisaoAtualizacao?.fotoAtualId
+      : undefined
+    : policial?.fotoId
   const temFoto = !!fotoPreview || !!fotoAtual
+  const podeRemoverFoto = !!fotoPreview || (!removerFoto && !!fotoAtual)
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+      {atualizacaoPublica && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Atualização da ficha</CardTitle>
+            <CardDescription>
+              Você já tem ficha. Preencha só o que mudou: o que ficar em branco continua como está.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+              <li>Por segurança, os dados já gravados não aparecem aqui.</li>
+              <li>Armamentos, cursos e observações informados são somados aos que você já tem.</li>
+              <li>Contatos de emergência informados substituem os atuais: preencha todos.</li>
+              <li>Para apagar uma informação, procure a Coordenação de Instrução.</li>
+            </ul>
+          </CardContent>
+        </Card>
+      )}
+
       <Card>
         <CardContent className="flex flex-col items-center gap-4 sm:flex-row">
           <FotoPolicial
@@ -391,10 +434,10 @@ export function PolicialForm({ policial, sugestoes, cursosInteresseOpcoes, varia
               {processandoFoto ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
               {temFoto ? 'Trocar foto' : 'Tirar ou escolher foto'}
             </Button>
-            {temFoto && (
+            {podeRemoverFoto && (
               <Button type="button" variant="ghost" onClick={handleRemoverFoto}>
                 <X className="h-4 w-4" />
-                Remover foto
+                {descartaEnviada ? 'Descartar foto enviada' : 'Remover foto'}
               </Button>
             )}
             <p className="text-sm font-medium">Foto Fardado com Uniforme C4, Sem Cobertura e Sem Colete</p>
@@ -493,6 +536,7 @@ export function PolicialForm({ policial, sugestoes, cursosInteresseOpcoes, varia
             value={form.situacao}
             onValueChange={(value) => set('situacao', value)}
             options={SITUACAO_OPTIONS}
+            emptyLabel={atualizacaoPublica ? 'Manter a atual' : undefined}
           />
         </FormField>
         <FormField label="Pelotão / equipe" htmlFor="pelotao">
@@ -998,9 +1042,13 @@ export function PolicialForm({ policial, sugestoes, cursosInteresseOpcoes, varia
             <Save className="h-4 w-4" />
           )}
           {publico
-            ? 'Enviar ficha'
+            ? atualizacaoPublica
+              ? 'Enviar atualização'
+              : 'Enviar ficha'
             : variante?.tipo === 'aprovacao'
-              ? 'Aprovar ficha'
+              ? revisaoAtualizacao
+                ? 'Aprovar atualização'
+                : 'Aprovar ficha'
               : isEdit
                 ? 'Salvar alterações'
                 : 'Cadastrar ficha'}

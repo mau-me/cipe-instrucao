@@ -4,6 +4,7 @@ import { ArrowLeft } from 'lucide-react'
 import { PageHeader } from '@/components/app/PageHeader'
 import { PolicialForm } from '@/components/app/policiais/PolicialForm'
 import { RejeitarPreCadastro } from '@/components/app/pre-cadastros/RejeitarPreCadastro'
+import { AlteracoesCadastro } from '@/components/app/pre-cadastros/AlteracoesCadastro'
 import { getPreCadastroAction } from '@/actions/pre-cadastro-actions'
 import { listSugestoesAction } from '@/actions/policial-actions'
 import { listCursosInteresseOpcoesAction } from '@/actions/curso-interesse-actions'
@@ -27,15 +28,27 @@ export default async function RevisarPreCadastroPage({ params }: { params: { id:
         Pré-cadastros
       </Link>
       <PageHeader
-        title="Revisar pré-cadastro"
+        title={preCadastro.atualizacao ? 'Revisar atualização' : 'Revisar pré-cadastro'}
         description={`${preCadastro.ficha.patente} ${preCadastro.ficha.nomeGuerra} · enviado em ${formatDate(preCadastro.createdAt)}`}
-        action={<RejeitarPreCadastro id={preCadastro._id} nomeGuerra={preCadastro.ficha.nomeGuerra} />}
+        action={
+          <RejeitarPreCadastro
+            id={preCadastro._id}
+            nomeGuerra={preCadastro.ficha.nomeGuerra}
+            atualizacao={!!preCadastro.atualizacao}
+          />
+        }
       />
+      {preCadastro.atualizacao && (
+        <AlteracoesCadastro
+          alteracoes={preCadastro.atualizacao.alteracoes}
+          fotoEnviada={preCadastro.atualizacao.fotoEnviada}
+        />
+      )}
       <PolicialForm
         policial={preCadastro.ficha}
         sugestoes={sugestoes}
         cursosInteresseOpcoes={cursosInteresse}
-        variante={{ tipo: 'aprovacao', preCadastroId: preCadastro._id }}
+        variante={{ tipo: 'aprovacao', preCadastroId: preCadastro._id, atualizacao: preCadastro.atualizacao }}
       />
     </div>
   )

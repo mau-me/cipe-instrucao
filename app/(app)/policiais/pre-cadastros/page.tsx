@@ -21,7 +21,7 @@ export default async function PreCadastrosPage() {
       </Link>
       <PageHeader
         title="Pré-cadastros"
-        description="Fichas enviadas pelos policiais pelo link de cadastro. Revise e aprove para criar a ficha."
+        description="Fichas enviadas pelos policiais pelo link de cadastro. Revise e aprove para completar ou atualizar a ficha."
       />
       {preCadastros.length === 0 ? (
         <EmptyState
@@ -47,10 +47,15 @@ export default async function PreCadastrosPage() {
                     <p className="truncate text-sm text-muted-foreground">
                       Matrícula {item.matricula} · enviado em {formatDate(item.createdAt)}
                     </p>
-                    {item.sugeridos > 0 && (
-                      <Badge variant="outline" className="mt-1 border-brand/60 text-brand">
-                        {item.sugeridos === 1 ? '1 curso sugerido' : `${item.sugeridos} cursos sugeridos`}
-                      </Badge>
+                    {(item.atualizacao || item.sugeridos > 0) && (
+                      <div className="mt-1 flex flex-wrap gap-1.5">
+                        {item.atualizacao && <Badge>Atualização</Badge>}
+                        {item.sugeridos > 0 && (
+                          <Badge variant="outline" className="border-brand/60 text-brand">
+                            {item.sugeridos === 1 ? '1 curso sugerido' : `${item.sugeridos} cursos sugeridos`}
+                          </Badge>
+                        )}
+                      </div>
                     )}
                   </div>
                   <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />

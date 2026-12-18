@@ -2,16 +2,32 @@ import { ObjectId, type Db } from 'mongodb'
 import { uploadFoto } from '@/lib/gridfs'
 import { logAudit } from '@/lib/audit'
 import { cursoInteresseDuplicado } from '@/lib/curso-interesse'
-import { SUGERIDO_PREFIXO, type CursoInteresseDoc, type CursoSugerido, type PolicialDoc } from '@/lib/domain'
-import type { PolicialData, PreCadastroData } from '@/lib/validation'
+import {
+  SUGERIDO_PREFIXO,
+  type ContatoEmergencia,
+  type CursoInteresseDoc,
+  type CursoSugerido,
+  type PolicialDoc,
+} from '@/lib/domain'
+import type { AtualizacaoCadastroData, PolicialData } from '@/lib/validation'
 
 export interface PreCadastroDoc {
   _id: ObjectId
-  dados: PreCadastroData
+  tipo?: 'atualizacao'
+  dados: AtualizacaoCadastroData
   policialId?: ObjectId
   fotoId?: ObjectId
   ipHash?: string
   createdAt: Date
+}
+
+export const CAMPOS_LEGADOS = ['contatoEmergencia', 'interesses', 'instrutorAreas'] as const
+
+export type PolicialArmazenado = PolicialDoc & { contatoEmergencia?: ContatoEmergencia }
+
+export function contatosEmergencia(doc: PolicialArmazenado): ContatoEmergencia[] {
+  if (doc.contatosEmergencia) return doc.contatosEmergencia
+  return doc.contatoEmergencia ? [doc.contatoEmergencia] : []
 }
 
 const MAX_PHOTO_SIZE = (parseInt(process.env.MAX_PHOTO_SIZE_MB || '2', 10) || 2) * 1024 * 1024
@@ -123,22 +139,22 @@ export async function matriculaEmUso(
   return null
 }
 
-export async function fichaDaCarga(db: Db, matricula: string) {
+export async function fichaParaCadastro(db: Db, matricula: string) {
   const policial = await db
     .collection<PolicialDoc>('policiais')
-    .findOne({ matricula }, { projection: { nomeCompleto: 1, patente: 1, cadastroPendente: 1 } })
+    .findOne({ matricula }, { projection: { nomeCompleto: 1, nomeGuerra: 1, patente: 1, cadastroPendente: 1, arquivado: 1 } })
   if (!policial) return { situacao: 'nao_encontrada' as const }
-  if (!policial.cadastroPendente) return { situacao: 'completa' as const }
+  if (!policial.cadastroPendente && policial.arquivado) return { situacao: 'arquivada' as const }
   const enviado = await db.collection('pre_cadastros').findOne({ 'dados.matricula': matricula }, { projection: { _id: 1 } })
   if (enviado) return { situacao: 'enviada' as const }
-  return { situacao: 'pendente' as const, policial }
+  return { situacao: policial.cadastroPendente ? ('pendente' as const) : ('atualizacao' as const), policial }
 }
 
-export async function completarFichaCarga(
+export async function gravarFichaRevisada(
   db: Db,
   policialId: ObjectId,
   dados: PolicialData,
-  opcoes: { fotoId?: ObjectId; by: string }
+  opcoes: { atualizacao: boolean; fotoId?: ObjectId; removerFoto?: boolean; by: string }
 ) {
   const cursosInteresse = await resolverCursosInteresse(db, dados.cursosInteresse)
   const set: Record<string, unknown> = {
@@ -149,6 +165,8 @@ export async function completarFichaCarga(
     updatedBy: opcoes.by,
   }
   const unset: Record<string, ''> = { cadastroPendente: '' }
+  for (const campo of CAMPOS_LEGADOS) unset[campo] = ''
+  if (opcoes.removerFoto && !opcoes.fotoId) unset.fotoId = ''
   for (const [key, value] of Object.entries(set)) {
     if (value === undefined) {
       delete set[key]
@@ -157,7 +175,7 @@ export async function completarFichaCarga(
   }
   const result = await db
     .collection('policiais')
-    .updateOne({ _id: policialId, cadastroPendente: true }, { $set: set, $unset: unset })
+    .updateOne({ _id: policialId, cadastroPendente: opcoes.atualizacao ? { $ne: true } : true }, { $set: set, $unset: unset })
   return result.matchedCount === 1
 }
 

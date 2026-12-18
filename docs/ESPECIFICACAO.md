@@ -249,8 +249,10 @@ Guarda **apenas fotos de policiais**.
 aprovado passa a apontar para o `policialId` (`vincularFotoAoPolicial`); a de um rejeitado é apagada.
 
 ### 5.8b `pre_cadastros` — fichas enviadas pelo link público
-`{ _id, dados (validado por `preCadastroSchema`), policialId?, fotoId?, ipHash?, createdAt }`.
-`policialId` aponta a ficha da carga (`cadastroPendente`) que o envio vai completar.
+`{ _id, tipo?: 'atualizacao', dados, policialId?, fotoId?, ipHash?, createdAt }`.
+`policialId` aponta a ficha da carga (`cadastroPendente`) que o envio vai completar ou, com
+`tipo: 'atualizacao'`, a ficha já completa que ele vai atualizar. Na atualização, `dados` traz só o que o
+policial preencheu (`atualizacaoCadastroSchema`: igual ao `preCadastroSchema`, com `situacao` opcional).
 `preCadastroSchema` é o `policialSchema` com `dados.cursosSugeridos[] { id, nome, sigla?, instituicao }`
 (até `MAX_CURSOS_SUGERIDOS` = 5): cursos de interesse que o policial sugeriu por não estarem no catálogo.
 Em `dados.cursosInteresse` eles aparecem, na posição escolhida, como `sugerido:<id>`.
@@ -360,10 +362,10 @@ iniciais de Policiais e Cursos.
   (situação ativo, listas e objetos vazios, auditoria `carga`, `cadastroPendente: true`) e lista as
   patentes fora de `PATENTE_OPTIONS` para correção manual.
 - **Formulário público em duas etapas** (`/cadastro/[codigo]`, sem login, `CadastroPublicoClient`):
-  1. o policial informa a matrícula (`consultarMatriculaCadastroAction`). Só segue se houver ficha da
-     carga com `cadastroPendente` e sem pré-cadastro enviado; senão: "Matrícula não encontrada",
-     "Esta matrícula já tem ficha" ou "Sua ficha já foi enviada". Devolve **só** nome completo e
-     patente. Limite de `CONSULTAS_POR_IP_HORA` (60) consultas por IP por hora (`consultas_cadastro`);
+  1. o policial informa a matrícula (`consultarMatriculaCadastroAction`). Ficha da carga com
+     `cadastroPendente` segue para o primeiro cadastro; ficha já completa segue para a **atualização**.
+     Recusas: "Matrícula não encontrada", "Esta ficha está arquivada" e "Sua ficha já foi enviada e
+     aguarda revisão". Devolve **só** nome completo, nome de guerra e patente. Limite de `CONSULTAS_POR_IP_HORA` (60) consultas por IP por hora (`consultas_cadastro`);
   2. o mesmo `PolicialForm` em modo `publico`, com a matrícula travada (botão "Trocar"), nome completo e
      patente preenchidos e editáveis, e todas as seções da ficha; o catálogo de cursos de interesse mostra só os ativos e sem a opção de
   cadastrar curso, mas com **"Meu curso não está na lista"** (até 5 sugestões, que entram no ranking
@@ -373,7 +375,16 @@ iniciais de Policiais e Cursos.
   constante; campo-isca (honeypot) escondido; Zod; foto com o mesmo limite da ficha; até
   `CADASTRO_POR_IP_HORA` (30) envios por IP por hora (folga para um pelotão preencher na mesma rede;
   sem IP identificável o limite não se aplica, para não somar todos os envios num só) e no máximo `MAX_PRE_CADASTROS_PENDENTES` (300)
-  pendentes; a matrícula precisa ser de uma ficha da carga ainda pendente e sem pré-cadastro enviado.
+  pendentes; a matrícula precisa ter ficha e não ter outro envio aguardando revisão.
+- **Atualização pelo policial** (ficha já completa): os dados gravados **não são exibidos** (a matrícula
+  não prova identidade). Ele preenche só o que mudou; campo em branco mantém o valor atual. Armamentos,
+  cursos realizados, cursos de interesse e observações são somados aos atuais (os interesses enviados
+  entram no topo do ranking); contatos de emergência substituem os atuais. Envio sem nenhuma mudança é
+  recusado. Para apagar uma informação, só pela coordenação.
+- **Revisão da atualização:** entra na mesma lista com o selo "Atualização". A tela mostra "O que muda na
+  ficha" (antes e depois) e o formulário com a ficha atual já mesclada (`lib/atualizacao-cadastro.ts`).
+  Aprovar atualiza a mesma ficha e troca a foto, se enviada ("Descartar foto enviada" mantém a atual);
+  rejeitar não altera a ficha. A auditoria grava só os campos alterados.
 - **Revisão** (`/policiais/pre-cadastros`, logado): lista dos pendentes (também sinalizada em
   Policiais e no Painel). Em `/policiais/pre-cadastros/[id]` o formulário vem preenchido, pode ser
   corrigido e a aprovação **completa a ficha da carga** (mesmo id, com a foto, sem `cadastroPendente`);
@@ -650,8 +661,8 @@ O sistema guarda **dados pessoais** (CPF, contato, foto) e **dados pessoais sens
   "restrições" e alergias relevantes para a instrução).
 - **Acesso:**
   - somente usuários autenticados, com uma exceção: o link de cadastro público (`/cadastro/[codigo]`),
-    que grava um pré-cadastro e só mostra nome completo e patente de quem informa a matrícula de uma
-    ficha da carga ainda pendente (com limite de consultas por IP). O código pode ser trocado e o
+    que grava um pré-cadastro e só mostra nome completo, nome de guerra e patente de quem informa a
+    matrícula de uma ficha não arquivada (com limite de consultas por IP). O código pode ser trocado e o
     link desligado pelo admin; os envios passam por revisão antes de virar ficha;
   - **arquivos nunca públicos**: `/api/arquivos/[id]` exige sessão. Isso é diferente do sistema de
     viaturas, onde `/api/photos` é público.
@@ -774,4 +785,5 @@ Respostas às questões levantadas antes da fase 1 (20/11/2026):
 | Ficha: cursos e foto (25/11/2026) | Orientação da foto (fardado com uniforme C4, sem cobertura e sem colete); cursos já realizados escolhidos do catálogo de cursos de interesse ou digitados; no link público o policial sugere cursos de interesse fora do catálogo, validados na aprovação do pré-cadastro | 5.2, 5.8b, 6.1c |
 | Cadastro público (25/11/2026) | Link com código gerido pelo admin; envio vira **pré-cadastro** revisado antes de virar ficha; o policial preenche todas as seções; matrícula existente é recusada com aviso | 6.1c, 5.8b, 11 |
 | Carga do efetivo (01/12/2026) | Efetivo inserido com matrícula, nome e patente (`cadastroPendente`, situação ativo); no link público o policial informa a matrícula, nome e patente vêm preenchidos (editáveis) e o envio completa a mesma ficha na aprovação; matrícula fora da carga é recusada | 5.2, 5.8b, 5.8c, 6.1c, 11 |
+| Atualização pelo link público (18/12/2026) | Policial com ficha completa envia atualização pelo mesmo link; dados gravados não são exibidos, só o que mudou é preenchido; entra na revisão de pré-cadastros com o selo "Atualização" | 5.8b, 6.1c, 11 |
 | Policiais como usuários | Fora do escopo inicial; pode ser adicionado depois (matrícula compatível com `users`) | 1, 5.2, fase 5 |

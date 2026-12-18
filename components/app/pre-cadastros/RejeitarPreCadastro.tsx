@@ -17,7 +17,15 @@ import {
 } from '@/components/ui/alert-dialog'
 import { rejeitarPreCadastroAction } from '@/actions/pre-cadastro-actions'
 
-export function RejeitarPreCadastro({ id, nomeGuerra }: { id: string; nomeGuerra: string }) {
+export function RejeitarPreCadastro({
+  id,
+  nomeGuerra,
+  atualizacao,
+}: {
+  id: string
+  nomeGuerra: string
+  atualizacao: boolean
+}) {
   const router = useRouter()
   const [aberto, setAberto] = useState(false)
   const [pending, startTransition] = useTransition()
@@ -29,7 +37,7 @@ export function RejeitarPreCadastro({ id, nomeGuerra }: { id: string; nomeGuerra
         toast.error(res.error)
         return
       }
-      toast.success('Pré-cadastro rejeitado')
+      toast.success(atualizacao ? 'Atualização rejeitada' : 'Pré-cadastro rejeitado')
       setAberto(false)
       router.push('/policiais/pre-cadastros')
       router.refresh()
@@ -44,10 +52,12 @@ export function RejeitarPreCadastro({ id, nomeGuerra }: { id: string; nomeGuerra
       <AlertDialog open={aberto} onOpenChange={(open) => !pending && setAberto(open)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Rejeitar o pré-cadastro de {nomeGuerra}?</AlertDialogTitle>
+            <AlertDialogTitle>Rejeitar {atualizacao ? 'a atualização' : 'o pré-cadastro'} de {nomeGuerra}?</AlertDialogTitle>
             <AlertDialogDescription>
-              Os dados e a foto enviados serão apagados e nenhuma ficha será criada. O policial pode enviar de novo
-              pelo link de cadastro.
+              {atualizacao
+                ? 'Os dados e a foto enviados serão apagados e a ficha atual continua como está.'
+                : 'Os dados e a foto enviados serão apagados e nenhuma ficha será criada.'}{' '}
+              O policial pode enviar de novo pelo link de cadastro.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -58,7 +68,7 @@ export function RejeitarPreCadastro({ id, nomeGuerra }: { id: string; nomeGuerra
               className="bg-destructive text-white hover:bg-destructive/90"
             >
               {pending && <Loader2 className="h-4 w-4 animate-spin" />}
-              Rejeitar pré-cadastro
+              {atualizacao ? 'Rejeitar atualização' : 'Rejeitar pré-cadastro'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

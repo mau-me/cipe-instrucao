@@ -34,7 +34,7 @@ export default async function CadastroPublicoPage({ params }: { params: { codigo
             <CardContent className="flex items-start gap-3">
               <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
               <p className="text-sm text-muted-foreground">
-                Preencha seus dados para a ficha de instrução. Eles serão revisados pela coordenação antes de entrar no
+                Preencha ou atualize seus dados da ficha de instrução. Eles serão revisados pela coordenação antes de entrar no
                 sistema e usados só para fins de instrução. Campos de saúde são opcionais e tratados como dado sensível.
               </p>
             </CardContent>

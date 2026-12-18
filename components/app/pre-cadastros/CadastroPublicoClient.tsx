@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { FormField } from '@/components/app/FormField'
-import { PolicialForm, type IdentificacaoCarga } from '@/components/app/policiais/PolicialForm'
+import { PolicialForm, type IdentificacaoCadastro } from '@/components/app/policiais/PolicialForm'
 import { consultarMatriculaCadastroAction } from '@/actions/pre-cadastro-actions'
 import type { CursoInteresseOpcao } from '@/actions/curso-interesse-actions'
 
@@ -20,7 +20,7 @@ interface CadastroPublicoClientProps {
 export function CadastroPublicoClient({ codigo, cursosInteresse }: CadastroPublicoClientProps) {
   const [matricula, setMatricula] = useState('')
   const [erro, setErro] = useState<string>()
-  const [identificacao, setIdentificacao] = useState<IdentificacaoCarga | null>(null)
+  const [identificacao, setIdentificacao] = useState<(IdentificacaoCadastro & { atualizacao: boolean }) | null>(null)
   const [pending, startTransition] = useTransition()
 
   function consultar(event: React.FormEvent<HTMLFormElement>) {
@@ -36,12 +36,19 @@ export function CadastroPublicoClient({ codigo, cursosInteresse }: CadastroPubli
         setErro(res.error)
         return
       }
-      setIdentificacao({ matricula: res.matricula, nomeCompleto: res.nomeCompleto, patente: res.patente })
+      setIdentificacao({
+        matricula: res.matricula,
+        nomeCompleto: res.nomeCompleto,
+        nomeGuerra: res.nomeGuerra,
+        patente: res.patente,
+        atualizacao: res.atualizacao,
+      })
       window.scrollTo({ top: 0 })
     })
   }
 
   if (identificacao) {
+    const { atualizacao, ...dados } = identificacao
     return (
       <PolicialForm
         key={identificacao.matricula}
@@ -50,7 +57,8 @@ export function CadastroPublicoClient({ codigo, cursosInteresse }: CadastroPubli
         variante={{
           tipo: 'publico',
           codigo,
-          identificacao,
+          identificacao: dados,
+          atualizacao,
           onTrocarMatricula: () => {
             setIdentificacao(null)
             setMatricula('')
@@ -64,7 +72,7 @@ export function CadastroPublicoClient({ codigo, cursosInteresse }: CadastroPubli
     <Card>
       <CardHeader>
         <CardTitle>Informe sua matrícula</CardTitle>
-        <CardDescription>Seu nome e sua patente serão carregados para você completar a ficha.</CardDescription>
+        <CardDescription>Se ainda não tem ficha, você vai completar a sua. Se já tem, pode atualizar seus dados.</CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={consultar} noValidate className="space-y-4">
